@@ -434,7 +434,7 @@ export function LiveSession() {
         </section>
 
         {/* transcript column */}
-        <section aria-label="Transcript" className="ruled min-h-[50vh] rounded-3xl border border-line bg-surface p-5 sm:p-6">
+        <section aria-label="Transcript" className="ruled min-h-[50vh] rounded-3xl border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7.5rem)] lg:self-start lg:overflow-y-auto">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-h3">Conversation</h2>
             <span className="text-caption text-ink-faint">{messages.filter((m) => m.role === "student").length} of your turns</span>

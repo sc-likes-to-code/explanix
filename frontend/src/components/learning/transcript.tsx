@@ -14,6 +14,15 @@ const KIND_LABEL: Record<string, string> = {
   consent_reply: "Your answer",
 };
 
+/** Nearest ancestor that scrolls on its own (not the document). */
+function scrollParent(el: HTMLElement | null): HTMLElement | null {
+  for (let node = el?.parentElement; node && node !== document.body; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;
+  }
+  return null;
+}
+
 /** Live transcript: the learner's words in ink, Explanix in the margin. */
 export function Transcript({
   messages,
@@ -28,7 +37,11 @@ export function Transcript({
 }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    // Scroll only the transcript's own scroll container. scrollIntoView would also
+    // scroll the window, which on mobile (where the page itself scrolls) jumps the
+    // learner past the voice controls whenever a message arrives.
+    const box = scrollParent(end.current);
+    box?.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
   }, [messages.length, partial]);
 
   return (
