@@ -62,3 +62,4 @@ Open http://localhost:3000.
   - Shared types live in `src/types`, and mirror the backend schemas.
 - **Contracts.** When you change a backend schema or event, update `frontend/src/types/*` and `docs/api.md` in the same change.
 - **Next.js 16.** Read `frontend/AGENTS.md`. Request-time hooks (`useSearchParams`, `useParams`, `usePathname`) must render inside `<Suspense>`, because Cache Components are enabled.
+- **Signed-in pages.** Every page under `app/(app)/` is a thin server component that exports `instant = false` and renders a client view from `components/`. Auth resolves in the browser, so these pages can't navigate instantly, and each page segment is validated separately. Without the export, the dev overlay reports "Could not validate that a segment… has instant navigation". `instant` can't be exported from a `"use client"` file.

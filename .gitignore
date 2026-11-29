@@ -30,3 +30,6 @@ Thumbs.db
 
 # --- local tooling ---------------------------------------------------------
 .claude/settings.local.json
+
+# stray lockfile created by `npm --prefix frontend ...` at the repo root
+/package-lock.json

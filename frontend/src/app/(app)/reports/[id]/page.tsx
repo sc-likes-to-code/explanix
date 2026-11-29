@@ -5,6 +5,8 @@ import { ReportView } from "@/components/reports/report-view";
 import { LoadingState } from "@/components/ui/feedback";
 
 export const metadata: Metadata = { title: "Session report" };
+// Signed-in content resolves in the browser; see app/(app)/layout.tsx.
+export const instant = false;
 
 export default function ReportPage() {
   return (
