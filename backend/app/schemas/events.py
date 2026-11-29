@@ -145,5 +145,8 @@ class ClientMessage(BaseModel):
     token: str | None = None
     text: str | None = Field(default=None, max_length=4000)
     is_final: bool = True
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    language: str | None = Field(default=None, pattern=r"^[a-z]{2,3}(-[A-Z]{2})?$")
+    interrupted: bool = False
     decision: ConsentDecision | None = None
     utterance: str | None = Field(default=None, max_length=500)

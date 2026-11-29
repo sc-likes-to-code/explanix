@@ -69,6 +69,9 @@ class SpeechToTextProvider(Protocol):
     def transcribe_stream(self, audio: AsyncIterator[bytes], language: str) -> AsyncIterator[TranscriptSegment]: ...
 
 
+SpeechRecognitionProvider = SpeechToTextProvider
+
+
 class TextToSpeechProvider(Protocol):
     name: str
 

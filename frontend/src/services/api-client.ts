@@ -22,10 +22,13 @@ import type {
   SessionSummary,
   SpeechResult,
   SpeechSubmission,
+  STTTokenResponse,
   TimelineResponse,
   TopicDetail,
   TopicSummary,
+  TTSSynthesisRequest,
   UserPreferences,
+  VoiceCapabilitiesResponse,
 } from "@/types/api";
 
 export class ApiError extends Error {
@@ -128,6 +131,42 @@ export const api = {
   report: (id: string, signal?: AbortSignal) => request<LearningReport>(v1(`/learning/sessions/${id}/report`), { signal }),
 
   dashboard: (signal?: AbortSignal) => request<DashboardResponse>(v1("/dashboard"), { signal }),
+
+  voiceCapabilities: (signal?: AbortSignal) => request<VoiceCapabilitiesResponse>(v1("/voice/capabilities"), { signal }),
+  createSttToken: (language: string, signal?: AbortSignal) =>
+    request<STTTokenResponse>(v1("/voice/stt/token"), { method: "POST", body: { language }, signal }),
+  synthesizeSpeech: async (body: TTSSynthesisRequest, signal?: AbortSignal): Promise<Blob> => {
+    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "audio/mpeg" };
+    const token = await tokenProvider();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    let response: Response;
+    try {
+      response = await fetch(`${env.apiUrl}${v1("/voice/tts")}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      throw new ApiError(0, "network_error", "Can't reach the Explanix voice service.");
+    }
+    if (!response.ok) {
+      let parsed: ApiErrorBody | null = null;
+      try {
+        parsed = (await response.json()) as ApiErrorBody;
+      } catch {
+        /* non-JSON */
+      }
+      throw new ApiError(
+        response.status,
+        parsed?.error?.code ?? "voice_error",
+        parsed?.error?.message ?? `Voice synthesis failed (${response.status})`,
+        parsed?.error?.details,
+      );
+    }
+    return response.blob();
+  },
 };
 
 export function errorMessage(error: unknown): string {

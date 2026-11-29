@@ -97,7 +97,14 @@ async def learning_socket(websocket: WebSocket, session_id: str) -> None:
                 elif message.type == ClientMessageType.TRANSCRIPT:
                     container.speech_limiter.check(user.id)
                     await orchestrator.submit_speech(
-                        user, session_id, SpeechSubmission(text=message.text or "", is_final=message.is_final)
+                        user,
+                        session_id,
+                        SpeechSubmission(
+                            text=message.text or "",
+                            is_final=message.is_final,
+                            confidence=message.confidence,
+                            language=message.language or "en-US",
+                        ),
                     )
                 elif message.type == ClientMessageType.CONSENT:
                     await orchestrator.submit_consent(

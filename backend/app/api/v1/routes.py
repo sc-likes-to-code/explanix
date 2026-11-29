@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, status
+from fastapi.responses import StreamingResponse
 
 from app import __version__
 from app.api.deps import ContainerDep, UserDep
+from app.engines.listening.voice_providers import VoiceProviderError
 from app.schemas.dashboard import AuthSessionResponse, DashboardResponse, DetailedHealthResponse
 from app.schemas.events import SessionEvent, SessionEventType
 from app.schemas.learning import (
@@ -22,6 +24,7 @@ from app.schemas.learning import (
 )
 from app.schemas.preferences import LearningTimingSettings, UpdatePreferencesRequest, UserPreferences
 from app.schemas.topics import TopicDetail, TopicSummary
+from app.schemas.voice import STTTokenRequest, STTTokenResponse, TTSSynthesisRequest, VoiceCapabilitiesResponse
 
 router = APIRouter()
 
@@ -46,6 +49,8 @@ async def health(container: ContainerDep) -> DetailedHealthResponse:
             "database": "ok" if db_ok else "unreachable",
             "ai": "configured" if container.provider.name != "mock" else "not_configured (deterministic fallback active)",
             "supabase_auth": "configured" if s.supabase_url else "not_configured",
+            "voice_tts": container.voice.tts.name if container.voice.tts.is_configured else "browser_fallback",
+            "voice_stt": container.voice.stt.name if container.voice.stt.is_configured else "browser_fallback",
         },
     )
 
@@ -165,3 +170,47 @@ async def get_report(session_id: str, user: UserDep, container: ContainerDep) ->
 @router.get("/dashboard", response_model=DashboardResponse, tags=["dashboard"])
 async def get_dashboard(user: UserDep, container: ContainerDep) -> DashboardResponse:
     return await container.dashboard.build(user)
+
+
+# ---- Voice ------------------------------------------------------------------------------------
+
+
+@router.get("/voice/capabilities", response_model=VoiceCapabilitiesResponse, tags=["voice"])
+async def get_voice_capabilities(user: UserDep, container: ContainerDep) -> VoiceCapabilitiesResponse:
+    del user
+    return container.voice.capabilities()
+
+
+@router.post("/voice/tts", tags=["voice"])
+async def synthesize_speech(body: TTSSynthesisRequest, user: UserDep, container: ContainerDep) -> StreamingResponse:
+    container.voice_limiter.check(user.id)
+    stream = container.voice.tts.synthesize_stream(
+        body.text,
+        language=body.language,
+        voice=body.voice_id,
+        rate=body.speech_rate,
+    )
+    # Prime the first chunk before returning StreamingResponse so provider/auth errors
+    # surface as clean JSON AppError responses rather than mid-stream failures.
+    try:
+        first_chunk = await anext(stream, b"")
+    except VoiceProviderError:
+        raise
+
+    async def body_iter():
+        if first_chunk:
+            yield first_chunk
+        async for chunk in stream:
+            yield chunk
+
+    return StreamingResponse(
+        body_iter(),
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store", "X-Voice-Provider": container.voice.tts.name},
+    )
+
+
+@router.post("/voice/stt/token", response_model=STTTokenResponse, tags=["voice"])
+async def create_stt_token(body: STTTokenRequest, user: UserDep, container: ContainerDep) -> STTTokenResponse:
+    container.voice_limiter.check(user.id)
+    return await container.voice.stt.create_realtime_token(body.language)

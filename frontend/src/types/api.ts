@@ -67,6 +67,41 @@ export interface VoicePreferences {
   spoken_consent_enabled: boolean;
 }
 
+export interface LanguageSupport {
+  code: string;
+  label: string;
+  tts_supported: boolean;
+  stt_supported: boolean;
+  tts_model: string | null;
+  notes: string | null;
+}
+
+export interface VoiceCapabilitiesResponse {
+  tts_provider: string;
+  stt_provider: string;
+  elevenlabs_configured: boolean;
+  tts_streaming_supported: boolean;
+  stt_realtime_supported: boolean;
+  supported_languages: LanguageSupport[];
+  default_voice_id: string | null;
+}
+
+export interface TTSSynthesisRequest {
+  text: string;
+  language: string;
+  voice_id?: string | null;
+  speech_rate?: number;
+}
+
+export interface STTTokenResponse {
+  provider: string;
+  token: string;
+  ws_url: string;
+  model_id: string;
+  language_code: string | null;
+  expires_in_seconds: number;
+}
+
 export interface UserPreferences extends LearningTimingSettings {
   preferred_language: string;
   voice: VoicePreferences;
