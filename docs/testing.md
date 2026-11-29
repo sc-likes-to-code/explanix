@@ -8,18 +8,25 @@ powershell -ExecutionPolicy Bypass -File scripts/check.ps1     # or ./scripts/ch
 
 ## Backend (pytest)
 
-There are 133 collected tests: 132 run by default, and the live Gemini test is skipped unless a key is set.
+There are 204 collected tests: 203 run by default, and the live Gemini test is skipped unless a key is set. These counts are from the 2026-11-29 run.
 
 | File | Tests | Covers |
 |---|---|---|
-| `tests/unit/test_caie_state_machine.py` | 35 | The transition table and illegal transitions. Checkpoints at `k × T_interval`, with at most N requests. Unanswered is recorded as `unanswered` and never assists. Yes, no, wait and help, explicit answer requests, all three timeout behaviours, pause and resume, teach-back. |
+| `tests/unit/test_caie_state_machine.py` | 39 | The transition table and illegal transitions. Checkpoints at `k × T_interval`, with at most N requests. Unanswered never assists. Yes, no, wait and help; a bare yes with no open request grants nothing; explicit answer requests; all three timeout behaviours; pause and resume; teach-back. |
+| `tests/unit/test_caie_holds_and_speaking_time.py` | 17 | The thinking-time clock is held while Explanix or the learner speaks, the remaining time is preserved, the 120 s hold cap, duplicate and interrupted signals, pause clearing holds, `SpeakingClock` |
 | `tests/unit/test_consent_controller.py` | 29 | Utterance interpretation, including negations ("no, don't help me"), mixed signals resolving to `unclear`, and empty input resolving to `unanswered` |
 | `tests/unit/test_preferences_and_timer.py` | 14 | `T_max = T_interval × (N + 1)`, preset and interval consistency, the 5–300 s bounds, `RecallTimer` |
 | `tests/unit/test_engines.py` | 25 | The heuristic evaluator, misconception detection and resolution, the AI evaluator discarding unknown ids, the AI-error fallback, scaffolding levels, mastery classification |
-| `tests/unit/test_config_and_repository.py` | 9 | Config validation (production refuses dev auth, the memory DB and wildcard CORS) and the repository contract |
+| `tests/unit/test_gemini_provider_offline.py` | 17 | The real `GeminiProvider` with a fake SDK call: request config, parsing, error mapping (timeout, `APIError` 429, network), the evaluation and scaffold fallbacks, the CAIE level not being overridden. No network. |
+| `tests/unit/test_schema_consistency.py` | 18 | Record fields against migration columns, and enum values against CHECK constraints (parsed with pglast) |
+| `tests/unit/test_config_and_repository.py` | 10 | Config validation (production refuses dev auth, the memory DB and wildcard CORS), the Supabase repository against `httpx.MockTransport`, the malformed-UUID guard |
 | `tests/api/test_api.py` | 17 | The full HTTP flow, ownership (404 for other users), validation errors, the rate limit, HS256 token verification, sample data labelling, the session list, declined vs unanswered in reports, no concept advance mid-recall |
+| `tests/api/test_caie_scenarios.py` | 10 | The CAIE through the API and WS: duplicate yes and no, refresh or reconnect restoring the pending request, a disconnect during a request, timeout without consent, completing mid-request or mid-teach-back, pause during a request, resuming before authorization |
+| `tests/api/test_speaking_time_api.py` | 4 | `minutes_explaining` and `speaking_seconds` end to end, idle time not counted, disconnect mid-speech, speech while paused |
 | `tests/api/test_websocket.py` | 3 | The AUTH handshake, rejection close codes, events and ticks over the socket |
 | `tests/live/test_gemini_live.py` | 1 | **Live** structured-output call to Gemini. Skipped without `GEMINI_API_KEY`. |
+
+See [CAIE_VERIFICATION.md](CAIE_VERIFICATION.md) for how these map to the 18 required CAIE scenarios.
 
 **Test doubles are explicit.** The tests use:
 
@@ -44,15 +51,18 @@ cd backend
 
 ## Frontend (Vitest + Testing Library)
 
-There are 27 tests in 5 files:
+There are 48 tests in 8 files:
 
 | File | Covers |
 |---|---|
-| `stores/__tests__/session-reducer.test.ts` | Event deduplication (REST and WS), the consent prompt lifecycle, partial and final transcripts, pause, resume and complete, snapshot override |
+| `stores/__tests__/session-reducer.test.ts` | Event deduplication (REST and WS), the consent prompt lifecycle, restoring a pending request from a snapshot, partial and final transcripts, pause, resume and complete, snapshot override |
 | `constants/__tests__/learning.test.ts` | `maxWaitSeconds`, the preset intervals |
-| `lib/__tests__/lib.test.ts` | `safeNext` open-redirect protection, formatters |
+| `lib/__tests__/lib.test.ts` | `safeNext` open-redirect protection, formatters including `formatMinuteValue` |
+| `lib/__tests__/preferences.test.ts` | Dirty-state comparison for the settings save bar (`preferencesEqual`) |
 | `services/voice/__tests__/energy-vad.test.ts` | VAD attack and release hysteresis |
 | `components/intervention/__tests__/consent-card.test.tsx` | Yes and No actions, the "staying quiet means no" copy, the busy state |
+| `components/ui/__tests__/segmented.test.tsx` | Selected-state contrast classes for the light and dark tones |
+| `components/learning/__tests__/transcript.test.tsx` | Following new messages, no forced scroll while reading older ones, the "New messages" jump button |
 
 ```powershell
 cd frontend

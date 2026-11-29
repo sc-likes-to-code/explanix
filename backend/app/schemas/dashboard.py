@@ -10,7 +10,8 @@ from app.schemas.topics import TopicSummary
 
 class LearningStats(BaseModel):
     sessions_completed: int
-    minutes_learned: int
+    # Minutes the learner actually spent speaking (one decimal); not session duration.
+    minutes_explaining: float
     concepts_explained: int
     independent_recall_rate: float
     consent_respected_rate: float

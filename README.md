@@ -49,7 +49,7 @@ explanix/
 │   │   ├── knowledge/topics/        Photosynthesis · Newton's Laws · Binary Search
 │   │   └── core/ schemas/ models/ services/
 │   └── tests/                       unit · api · websocket · live (Gemini, skipped without a key)
-├── database/            migrations/ (schema + RLS) · seeds/
+├── database/            migrations/ (schema · RLS · speaking time) · seeds/
 ├── docs/                architecture, API, database, state machine, design system, AI, voice, setup, testing, handoff
 ├── scripts/             check.ps1 / check.sh (all validation) · check_sql.py
 ├── docker-compose.yml
@@ -132,6 +132,15 @@ python scripts/check_sql.py
 ```
 
 The live Gemini test only runs when `GEMINI_API_KEY` is set (`pytest -m live`). See [docs/testing.md](docs/testing.md).
+
+## Verification status
+
+- **Verified locally,** with no credentials, in development auth, on the in-memory DB, with the heuristic evaluator: the backend tests, the frontend tests, the typecheck, lint, the production build and the SQL parse. Browser checks were run on desktop and at 375 px.
+- **Implemented but not yet run against the live services:** Gemini, the Supabase database, and Supabase Auth.
+
+The details are in [docs/IMPLEMENTATION_AUDIT.md](docs/IMPLEMENTATION_AUDIT.md), and the consent-engine audit is in [docs/CAIE_VERIFICATION.md](docs/CAIE_VERIFICATION.md).
+
+"Minutes explaining" on the dashboard is the learner's actual speaking time (`speaking_seconds`). Time spent listening to Explanix, thinking, or with the tab idle is not counted. Thinking time is also paused while Explanix or the learner is speaking.
 
 ## Development roadmap
 

@@ -8,7 +8,8 @@ The code lives in `backend/app/engines/intervention/`. Every module is pure Pyth
 2. **Silence is never consent.** A request that goes unanswered until the next checkpoint is recorded as `CONSENT_DENIED` with `decision: unanswered` and `source: timer`. The database enforces this too: the `assistance_requires_consent` check constraint on `intervention_events` only allows an assistance row whose `decision` is a granting one.
 3. **Bounded asking.** At most `N = permission_request_limit` (1–3) requests are made in one recall episode.
 4. **Bounded waiting.** `T_max = T_interval × (N + 1)`. When it is reached, the configured `timeout_behavior` applies, and none of those behaviours gives help.
-5. **The AI can't escalate.** Gemini may *recommend* an assistance level. `InterventionPolicy.authorize_ai_recommendation` clamps that recommendation to the level the learner authorised.
+5. **The AI can't escalate.** The CAIE chooses the assistance level, and Gemini only words the scaffold. The `recommended_level` in Gemini's output is ignored. `InterventionPolicy.authorize_ai_recommendation` (a clamp) exists but nothing calls it.
+6. **A bare "yes" answers only an open request.** A duplicate or late `yes` (double click, retry, second tab) outside `REQUESTING_CONSENT` changes nothing. `help_me` and `explicit_answer_request` grant help in any active state.
 
 ## States
 
@@ -70,6 +71,19 @@ If the learner starts explaining again at any point, the episode closes and the 
 | `intervention_policy.py` | `on_tick`, `on_consent`, progressive `next_level` (Socratic question → hint → partial explanation → full explanation; an explicit answer request goes straight to full), and the AI clamp |
 | `intervention_state.py` | The transition table |
 | `intervention_service.py` | Per-session coordinator. Its methods return `Effects` (events, an assistance command, skip or pause flags), which the orchestrator applies. |
+
+## Time that does not count
+
+The episode clock starts when the learner's silence starts, so the 4 s detection window is part of the first interval.
+
+`InterventionService` freezes the clock while a **hold** is active:
+
+- `Hold.LEARNER_SPEAKING` comes from `SPEECH_STARTED` / `SPEECH_ENDED`.
+- `Hold.ASSISTANT_SPEAKING` comes from `ASSISTANT_SPEECH_STARTED` / `_ENDED`, sent around TTS.
+
+While any hold is active, `tick()` does nothing. On release, the held span is added to the episode's `paused_seconds` and shifts `last_speech_ended_at`, so the remaining thinking time is preserved. A hold expires after `HOLD_CAP_SECONDS = 120`. Pause, complete and WebSocket disconnect release all holds. `recall.timer_held` reports the state.
+
+See [CAIE_VERIFICATION.md](CAIE_VERIFICATION.md) for the full audit, the test map and known limitations.
 
 ## Who drives the clock
 

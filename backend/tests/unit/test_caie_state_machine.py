@@ -157,8 +157,13 @@ def test_progressive_scaffolding_levels_escalate(clock):
     svc = InterventionService("s1", timing(interval=15, limit=3, pace="custom"))
     start_thinking(svc, clock)
     levels = []
-    for _ in range(4):
-        fx = svc.consent(consent(ConsentDecision.YES), clock())
+    # The first grant answers an open request; afterwards the learner asks for
+    # more help explicitly (a bare "yes" with no open request grants nothing).
+    clock.advance(10)
+    svc.tick(clock())
+    assert svc.state == S.REQUESTING_CONSENT
+    for decision in (ConsentDecision.YES, ConsentDecision.HELP_ME, ConsentDecision.HELP_ME, ConsentDecision.HELP_ME):
+        fx = svc.consent(consent(decision), clock())
         levels.append(fx.assistance.level)
         svc.assistance_delivered(fx.assistance.level, "msg", clock())
         assert svc.state == S.TEACH_BACK
@@ -239,3 +244,29 @@ def test_no_without_open_request_is_noop(clock):
     svc = InterventionService("s1", timing())
     fx = svc.consent(consent(ConsentDecision.NO), clock())
     assert fx.events == [] and svc.state == S.LISTENING
+
+
+@pytest.mark.parametrize("state_setup", ["teach_back", "thinking", "waiting_again"])
+def test_yes_without_open_request_grants_nothing(clock, state_setup):
+    """'Yes' answers a question; a duplicated or late 'yes' must not grant help."""
+    svc = InterventionService("s1", timing(interval=15, limit=2))
+    start_thinking(svc, clock)
+    if state_setup == "teach_back":
+        clock.advance(10)
+        svc.tick(clock())
+        fx = svc.consent(consent(ConsentDecision.YES), clock())
+        svc.assistance_delivered(fx.assistance.level, "q", clock())
+    elif state_setup == "waiting_again":
+        clock.advance(10)
+        svc.tick(clock())
+        svc.consent(consent(ConsentDecision.NO), clock())
+    before = svc.state
+    fx = svc.consent(consent(ConsentDecision.YES), clock())
+    assert fx.assistance is None and fx.events == [] and svc.state == before
+
+
+def test_explicit_requests_grant_without_open_request(clock):
+    svc = InterventionService("s1", timing(interval=15, limit=2))
+    start_thinking(svc, clock)
+    fx = svc.consent(consent(ConsentDecision.EXPLICIT_ANSWER_REQUEST, ConsentSource.TEXT), clock())
+    assert fx.assistance is not None and fx.assistance.level == AssistanceLevel.FULL_EXPLANATION

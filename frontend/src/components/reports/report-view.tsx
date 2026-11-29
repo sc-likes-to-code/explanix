@@ -61,7 +61,7 @@ function Report({ report, topic }: { report: LearningReport; topic: TopicDetail 
         </p>
         <h1 className="mt-2 text-h1">{report.topic_name}</h1>
         <p className="mt-2 text-body-lg text-ink-soft">
-          {formatMinutes(report.duration_seconds)} of explaining · {report.outcome_counts.independent ?? 0} of {report.concepts.length} concepts explained without help
+          {formatMinutes(report.speaking_seconds)} speaking in a {formatMinutes(report.duration_seconds)} session · {report.outcome_counts.independent ?? 0} of {report.concepts.length} concepts explained without help
         </p>
       </Reveal>
 

@@ -202,12 +202,60 @@ class SessionOrchestrator:
             return await self.view(runtime, include_messages=True)
 
     async def speech_activity(self, user: CurrentUser, session_id: str, started: bool) -> list[SessionEvent]:
+        """Voice-activity start/end from the learner's microphone.
+
+        Drives two things: the CAIE hold (speaking is not silent recall) and the
+        learner's speaking-time total, which is what "minutes explaining" counts.
+        """
         runtime = await self._runtime(user, session_id)
         async with runtime.lock:
             now = self.clock()
-            fx = runtime.intervention.speech_started(now) if started else runtime.intervention.speech_ended(now)
+            if started:
+                if runtime.record.status != SessionStatus.ACTIVE:
+                    return []
+                fx = runtime.intervention.speech_started(now)
+                runtime.speaking.start(now)
+                await self._commit(runtime, fx, persist=False)
+                return fx.events
+            fx = runtime.intervention.speech_ended(now)
+            await self._close_speaking(runtime, now)
             await self._commit(runtime, fx, persist=False)
             return fx.events
+
+    async def assistant_speech(self, user: CurrentUser, session_id: str, started: bool) -> None:
+        """Explanix's voice output started or ended on the client (TTS).
+
+        While Explanix speaks, the learner's thinking time is held. The learner
+        cannot be speaking at the same time (the microphone is suspended), so
+        any open speaking segment is closed first.
+        """
+        runtime = await self._runtime(user, session_id)
+        async with runtime.lock:
+            now = self.clock()
+            if started:
+                if runtime.record.status != SessionStatus.ACTIVE:
+                    return
+                await self._close_speaking(runtime, now)
+                runtime.intervention.assistant_speech_started(now)
+            else:
+                runtime.intervention.assistant_speech_ended(now)
+
+    async def client_disconnected(self, session_id: str) -> None:
+        """A live connection closed: close open speech and release timer holds."""
+        runtime = self._runtimes.get(session_id)
+        if runtime is None:
+            return
+        async with runtime.lock:
+            now = self.clock()
+            await self._close_speaking(runtime, now)
+            runtime.intervention.release_client_holds(now)
+
+    async def _close_speaking(self, runtime: SessionRuntime, now: datetime) -> None:
+        spoken = runtime.speaking.stop(now)
+        if spoken:
+            runtime.record.speaking_seconds = round(runtime.record.speaking_seconds + spoken, 2)
+            runtime.record.updated_at = now
+            await self.repo.update_session(runtime.record)
 
     async def submit_speech(self, user: CurrentUser, session_id: str, speech: SpeechSubmission) -> SpeechResult:
         runtime = await self._runtime(user, session_id)
@@ -276,6 +324,7 @@ class SessionOrchestrator:
         async with runtime.lock:
             if runtime.record.status == SessionStatus.COMPLETED:
                 raise InvalidStateError("Session is already completed")
+            await self._close_speaking(runtime, self.clock())
             fx = runtime.intervention.pause(self.clock())
             self._mark_paused(runtime)
             await self._commit(runtime, fx)
@@ -300,6 +349,7 @@ class SessionOrchestrator:
         runtime = await self._runtime(user, session_id)
         async with runtime.lock:
             now = self.clock()
+            await self._close_speaking(runtime, now)
             fx = runtime.intervention.complete(now)
             record = runtime.record
             if record.paused_at:
@@ -345,8 +395,12 @@ class SessionOrchestrator:
         return fx.events
 
     async def _handle_consent(self, runtime: SessionRuntime, interpretation: ConsentInterpretation, fx: Effects) -> None:
-        fx.extend(runtime.intervention.consent(interpretation, self.clock()))
-        if not interpretation.granted and runtime.intervention.state == InterventionState.WAITING_AGAIN:
+        result = runtime.intervention.consent(interpretation, self.clock())
+        fx.extend(result)
+        # Only acknowledge a "no" that actually answered an open request; a duplicate
+        # must not repeat (and re-speak) the message.
+        declined = any(e.type == SessionEventType.CONSENT_DENIED for e in result.events)
+        if declined and runtime.intervention.state == InterventionState.WAITING_AGAIN:
             await self._assistant_message(runtime, "Of course — take your time. I'll stay quiet.", "feedback", fx, speak=True)
         await self._apply_effects(runtime, fx)
 

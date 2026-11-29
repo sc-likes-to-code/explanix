@@ -11,6 +11,28 @@ interface Option<T extends string | number> {
   hint?: string;
 }
 
+/**
+ * Colours for both states, per surface. The selected thumb is always a light
+ * surface, so its text is always dark ink; on a dark surface only the
+ * unselected options switch to light text. Keeping this here (rather than
+ * overriding from outside with descendant selectors) is what keeps the
+ * selected label readable.
+ */
+const TONES = {
+  light: {
+    track: "bg-paper-deep",
+    idle: "text-ink-soft hover:text-ink",
+    idleHint: "text-ink-faint",
+    focus: "focus-visible:outline-chalk",
+  },
+  dark: {
+    track: "bg-white/10",
+    idle: "text-[#e9e4d8] hover:text-white hover:bg-white/5",
+    idleHint: "text-[#b9b2a4]",
+    focus: "focus-visible:outline-marker",
+  },
+} as const;
+
 /** Accessible segmented control (radio group semantics, arrow-key navigation). */
 export function Segmented<T extends string | number>({
   options,
@@ -19,6 +41,7 @@ export function Segmented<T extends string | number>({
   label,
   className,
   size = "md",
+  tone = "light",
 }: {
   options: Option<T>[];
   value: T;
@@ -26,7 +49,10 @@ export function Segmented<T extends string | number>({
   label: string;
   className?: string;
   size?: "md" | "lg";
+  /** Surface the control sits on. */
+  tone?: keyof typeof TONES;
 }) {
+  const colors = TONES[tone];
   const id = useId();
   const index = options.findIndex((o) => o.value === value);
 
@@ -44,7 +70,7 @@ export function Segmented<T extends string | number>({
       role="radiogroup"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={cn("relative grid rounded-2xl bg-paper-deep p-1", className)}
+      className={cn("relative grid rounded-2xl p-1", colors.track, className)}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       {options.map((option) => {
@@ -61,7 +87,8 @@ export function Segmented<T extends string | number>({
             className={cn(
               "relative z-10 flex flex-col items-center justify-center rounded-xl px-3 text-center transition-colors",
               size === "lg" ? "min-h-16 py-2.5" : "min-h-10 py-1.5",
-              selected ? "text-ink" : "text-ink-soft hover:text-ink",
+              colors.focus,
+              selected ? "text-ink" : colors.idle,
             )}
           >
             {selected && (
@@ -72,7 +99,9 @@ export function Segmented<T extends string | number>({
               />
             )}
             <span className="text-label">{option.label}</span>
-            {option.hint && <span className="mt-0.5 text-caption text-ink-faint tabular">{option.hint}</span>}
+            {option.hint && (
+              <span className={cn("mt-0.5 text-caption tabular", selected ? "text-ink-soft" : colors.idleHint)}>{option.hint}</span>
+            )}
           </button>
         );
       })}

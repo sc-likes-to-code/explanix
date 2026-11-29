@@ -141,6 +141,10 @@ export interface RecallStatus {
   next_request_in_seconds: number | null;
   remaining_seconds: number;
   timed_out: boolean;
+  /** True while thinking time is on hold because the learner or Explanix is speaking. */
+  timer_held: boolean;
+  /** The open permission request (only while state is REQUESTING_CONSENT). */
+  pending_consent: { attempt: number; attempt_limit: number; prompt: string; elapsed_at_request: number } | null;
 }
 
 export interface ConversationMessage {
@@ -177,7 +181,10 @@ export interface SessionSummary {
   status: SessionStatus;
   started_at: string;
   ended_at: string | null;
+  /** Active (unpaused) session time; for unfinished sessions, up to the last activity. */
   duration_seconds: number;
+  /** Time the learner actually spent speaking. */
+  speaking_seconds: number;
   concepts_total: number;
   concepts_independent: number;
   is_sample: boolean;
@@ -251,6 +258,7 @@ export interface LearningReport {
   subject: string;
   topic_name: string;
   duration_seconds: number;
+  speaking_seconds: number;
   status: SessionStatus;
   concepts: ConceptReport[];
   outcome_counts: Record<ConceptOutcome, number>;
@@ -277,7 +285,8 @@ export interface DashboardResponse {
   data_source: "live" | "sample";
   stats: {
     sessions_completed: number;
-    minutes_learned: number;
+    /** Minutes the learner actually spent speaking (one decimal), not session duration. */
+    minutes_explaining: number;
     concepts_explained: number;
     independent_recall_rate: number;
     consent_respected_rate: number;

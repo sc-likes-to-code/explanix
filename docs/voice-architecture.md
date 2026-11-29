@@ -29,7 +29,11 @@ The backend has matching protocols in `engines/listening/listening_engine.py`, r
 
 1. **Learner speaks.** The VAD sends `SPEECH_STARTED`, which keeps the CAIE in `LISTENING`.
 2. **Learner stops.** The VAD sends `SPEECH_ENDED`, and the server starts measuring silence. Four seconds of silence opens a recall episode (`THINKING`).
-3. **Explanix speaks** a prompt or scaffold. The client shows the `AI_SPEAKING` presentation state and suspends STT and VAD until TTS finishes.
+3. **Explanix speaks** a prompt or scaffold. The client shows the `AI_SPEAKING` presentation state and suspends STT and VAD until TTS finishes. Around the utterance it sends `ASSISTANT_SPEECH_STARTED` / `ASSISTANT_SPEECH_ENDED` (`markAiSpeaking` in `live-session.tsx`, sent only on change). The server freezes the CAIE thinking-time clock in between.
 4. **Spoken consent.** While `REQUESTING_CONSENT`, a final transcript such as "yes", "no", "wait" or "help me" is interpreted on the server as the consent answer.
 
-**Known gap.** The CAIE clock keeps running while Explanix is speaking. With realistic intervals (≥ 15 s) this hardly matters, but with a 5 s custom interval the prompt can take up most of the window. The fix is to send `AI_SPEECH_STARTED/ENDED` to the server and exclude that time from the episode.
+**Time accounting.**
+
+- **Explanix speaking is not thinking time.** Holds freeze the episode clock and preserve the remaining time exactly. A stale hold expires after 120 s, and pausing, turning TTS off, completing or disconnecting releases it. This was verified in Chrome: the recall timer stayed at 20.3 s through about 6 s of TTS.
+- **The learner speaking is not silent recall** and is held the same way.
+- **Speaking time.** Learner speaking time (`SpeakingClock`, `backend/app/engines/listening/speaking_clock.py`) feeds the dashboard's "Minutes explaining". Typed turns add no speaking time.

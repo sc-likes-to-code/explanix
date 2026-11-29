@@ -12,6 +12,7 @@ the frontend, and never return the key in any response or log.
 from __future__ import annotations
 
 from typing import Any, TypeVar
+from uuid import UUID
 
 import httpx
 from pydantic import BaseModel
@@ -33,6 +34,14 @@ from app.models.records import (
 
 logger = get_logger(__name__)
 M = TypeVar("M", bound=BaseModel)
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        UUID(value)
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return True
 
 
 class SupabaseRepository:
@@ -113,6 +122,10 @@ class SupabaseRepository:
         return session
 
     async def get_session(self, session_id: str, user_id: str) -> SessionRecord | None:
+        # Ids are uuid columns: PostgREST answers a malformed one with 400, which would
+        # surface as a 502. A non-UUID id simply names no session (404 upstream).
+        if not (_is_uuid(session_id) and _is_uuid(user_id)):
+            return None
         rows = await self._select("learning_sessions", SessionRecord, {"id": session_id, "user_id": user_id}, limit=1)
         return rows[0] if rows else None
 

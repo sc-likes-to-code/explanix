@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Languages, Volume2 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -14,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { useApi } from "@/hooks/use-api";
+import { preferencesEqual } from "@/lib/preferences";
 import { ApiError, api, errorMessage } from "@/services/api-client";
 import { BrowserTTS } from "@/services/voice/browser-tts";
 import type { UserPreferences } from "@/types/api";
@@ -46,6 +48,7 @@ function PreferencesForm({ initial }: { initial: UserPreferences }) {
   const [prefs, setPrefs] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => {
@@ -57,7 +60,13 @@ function PreferencesForm({ initial }: { initial: UserPreferences }) {
     return () => window.speechSynthesis.removeEventListener("voiceschanged", update);
   }, []);
 
-  const dirty = JSON.stringify(prefs) !== JSON.stringify(saved);
+  // Compared against the last *persisted* values, field by field (see lib/preferences).
+  // `initial` comes from the loaded API response, so loading never marks the form dirty.
+  const dirty = !preferencesEqual(prefs, saved);
+  // A failed save leaves the form dirty, so the bar stays up (with an error
+  // message) until a retry succeeds, the change is discarded, or the learner
+  // edits the values back to what is saved.
+  const showBar = dirty;
   const timing: TimingValue = {
     learning_pace: prefs.learning_pace,
     thinking_interval_seconds: prefs.thinking_interval_seconds,
@@ -76,8 +85,10 @@ function PreferencesForm({ initial }: { initial: UserPreferences }) {
       const next = await api.putPreferences(prefs);
       setSaved(next);
       setPrefs(next);
+      setSaveFailed(false);
       toast.success("Preferences saved");
     } catch (err) {
+      setSaveFailed(true);
       if (err instanceof ApiError && err.status === 422) setFieldError(err.message);
       toast.error("Couldn't save preferences", { description: errorMessage(err) });
     } finally {
@@ -212,17 +223,43 @@ function PreferencesForm({ initial }: { initial: UserPreferences }) {
         </p>
       )}
 
-      <div className="fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 lg:bottom-6 lg:pl-[248px]">
-        <div className="flex items-center gap-3 rounded-full border border-line bg-surface/95 py-2 pr-2 pl-5 shadow-lg backdrop-blur" aria-live="polite">
-          <span className="text-caption text-ink-soft">{dirty ? "Unsaved changes" : "All changes saved"}</span>
-          <Button type="button" variant="ghost" size="sm" disabled={!dirty || saving} onClick={() => setPrefs(saved)}>
-            Discard
-          </Button>
-          <Button type="submit" size="sm" loading={saving} disabled={!dirty}>
-            <Check /> Save
-          </Button>
-        </div>
-      </div>
+      <p className="sr-only" aria-live="polite">
+        {dirty ? "You have unsaved changes." : ""}
+      </p>
+      <AnimatePresence>
+        {showBar && (
+          <motion.div
+            key="save-bar"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            transition={{ duration: 0.18 }}
+            className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 lg:bottom-6 lg:pl-[248px]"
+          >
+            <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-surface/95 py-2 pr-2 pl-5 shadow-lg backdrop-blur">
+              <span className={saveFailed && !saving ? "text-caption text-coral" : "text-caption text-ink-soft"}>
+                {saveFailed && !saving ? "Not saved — try again" : "Unsaved changes"}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={saving}
+                onClick={() => {
+                  setPrefs(saved);
+                  setSaveFailed(false);
+                  setFieldError(null);
+                }}
+              >
+                Discard
+              </Button>
+              <Button type="submit" size="sm" loading={saving} disabled={!dirty}>
+                <Check /> Save
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </form>
   );
 }

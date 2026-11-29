@@ -11,12 +11,18 @@ Invariants (enforced here and covered by tests):
 * Silence never grants consent. Unanswered requests resolve to "keep waiting".
 * At most ``permission_request_limit`` consent requests per recall episode.
 * Consent requests happen at T_interval × k; the timeout at T_max.
+* Thinking time only runs while the learner is silent *and* Explanix is not
+  speaking. While either is speaking the timer is held: no time accrues, no
+  request or timeout fires, and the remaining time is preserved (not reset)
+  when the hold ends. A hold left open by a lost client is released after
+  ``HOLD_CAP_SECONDS`` so timers can never freeze forever.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
+from enum import Enum
 from uuid import uuid4
 
 from app.engines.intervention.consent_controller import ConsentInterpretation
@@ -42,10 +48,20 @@ from app.schemas.events import (
     StateChangedPayload,
     make_event,
 )
-from app.schemas.learning import RecallStatus
+from app.schemas.learning import PendingConsent, RecallStatus
 from app.schemas.preferences import LearningTimingSettings, TimeoutBehavior
 
 S = InterventionState
+
+HOLD_CAP_SECONDS = 120.0
+
+
+class Hold(str, Enum):
+    """Why thinking time is currently not running."""
+
+    ASSISTANT_SPEAKING = "assistant_speaking"
+    LEARNER_SPEAKING = "learner_speaking"
+
 
 CONSENT_PROMPTS = (
     "Take your time. Would you like a small hint, or would you rather keep thinking?",
@@ -64,6 +80,10 @@ class RecallEpisode:
     decisions: list[ConsentDecision] = field(default_factory=list)
     assistance_levels: list[AssistanceLevel] = field(default_factory=list)
     timeout_applied: bool = False
+    # The consent request currently awaiting an answer (restored into snapshots,
+    # so a refreshed or reconnected client can still show it).
+    open_request_prompt: str | None = None
+    open_request_elapsed: float | None = None
     resolution: str | None = None  # self_recovered | assisted | skipped | paused | completed
     resolved_at: datetime | None = None
 
@@ -117,6 +137,58 @@ class InterventionService:
         self.episodes: list[RecallEpisode] = []
         self.speaking = False
         self.last_speech_ended_at: datetime | None = None
+        self.holds: set[Hold] = set()
+        self.hold_started_at: datetime | None = None
+
+    # ---- timer holds -----------------------------------------------------------
+
+    @property
+    def held(self) -> bool:
+        return bool(self.holds)
+
+    def _hold(self, reason: Hold, now: datetime) -> None:
+        if not self.holds:
+            self.hold_started_at = now
+        self.holds.add(reason)
+
+    def _release(self, reason: Hold, now: datetime) -> None:
+        if reason not in self.holds:
+            return
+        self.holds.discard(reason)
+        if not self.holds:
+            self._end_hold(now)
+
+    def _release_all(self, now: datetime) -> None:
+        if self.holds:
+            self.holds.clear()
+            self._end_hold(now)
+
+    def _end_hold(self, now: datetime) -> None:
+        """Credit the held span back so it never counts as thinking or silence."""
+        start = self.hold_started_at
+        self.hold_started_at = None
+        if start is None:
+            return
+        episode = self.episode
+        if episode is not None:
+            credited = (now - max(start, episode.timer.started_at)).total_seconds()
+            if credited > 0:
+                episode.timer = replace(episode.timer, paused_seconds=episode.timer.paused_seconds + credited)
+        if self.last_speech_ended_at is not None:
+            shift = now - max(start, self.last_speech_ended_at)
+            if shift > timedelta(0):
+                self.last_speech_ended_at += shift
+
+    def _effective_now(self, now: datetime) -> datetime:
+        """While held, time stands still for every CAIE timing rule."""
+        return self.hold_started_at if self.holds and self.hold_started_at else now
+
+    def _expire_stale_hold(self, now: datetime) -> None:
+        start = self.hold_started_at
+        if self.holds and start is not None and (now - start).total_seconds() > HOLD_CAP_SECONDS:
+            # Release as of the cap: at most HOLD_CAP_SECONDS are credited.
+            self.speaking = False
+            self._release_all(start + timedelta(seconds=HOLD_CAP_SECONDS))
 
     # ---- helpers -------------------------------------------------------------
 
@@ -192,9 +264,11 @@ class InterventionService:
 
     def speech_started(self, now: datetime) -> Effects:
         fx = Effects()
-        if self.state in (S.PAUSED, S.COMPLETED):
-            return fx
+        if self.state in (S.PAUSED, S.COMPLETED) or self.speaking:
+            return fx  # duplicate starts are ignored
         self.speaking = True
+        # Speaking is not silent recall: hold the thinking-time clock.
+        self._hold(Hold.LEARNER_SPEAKING, now)
         fx.events.append(self._event(SessionEventType.STUDENT_SPEECH_STARTED, {"at": now.isoformat()}))
         return fx
 
@@ -202,10 +276,30 @@ class InterventionService:
         fx = Effects()
         if self.state in (S.PAUSED, S.COMPLETED):
             return fx
+        was_speaking = self.speaking
         self.speaking = False
+        self._release(Hold.LEARNER_SPEAKING, now)
+        # The silence window starts now either way; only a real start→end pair
+        # emits an event, so duplicated end signals are not re-broadcast.
         self.last_speech_ended_at = now
-        fx.events.append(self._event(SessionEventType.STUDENT_SPEECH_ENDED, {"at": now.isoformat()}))
+        if was_speaking:
+            fx.events.append(self._event(SessionEventType.STUDENT_SPEECH_ENDED, {"at": now.isoformat()}))
         return fx
+
+    def assistant_speech_started(self, now: datetime) -> None:
+        """Explanix began speaking: the learner must not lose thinking time to it."""
+        if self.state in (S.PAUSED, S.COMPLETED):
+            return
+        self._hold(Hold.ASSISTANT_SPEAKING, now)
+
+    def assistant_speech_ended(self, now: datetime) -> None:
+        """Explanix finished (or was interrupted): the remaining time resumes."""
+        self._release(Hold.ASSISTANT_SPEAKING, now)
+
+    def release_client_holds(self, now: datetime) -> None:
+        """The client that reported speech went away; never leave timers frozen."""
+        self.speaking = False
+        self._release_all(now)
 
     def transcript(self, text: str, now: datetime) -> Effects:
         """A final transcript segment of the learner's explanation."""
@@ -247,6 +341,9 @@ class InterventionService:
     def tick(self, now: datetime) -> Effects:
         """Advance time-based rules. Safe to call as often as desired."""
         fx = Effects()
+        self._expire_stale_hold(now)
+        if self.held:
+            return fx  # time stands still while someone is speaking
         if self.state == S.LISTENING and not self.speaking and self.last_speech_ended_at is not None:
             silent_for = (now - self.last_speech_ended_at).total_seconds()
             signal = self.detector.analyze_silence(silent_for)
@@ -273,6 +370,9 @@ class InterventionService:
                 self._move(S.WAITING_AGAIN, "request unanswered", fx)
             episode.attempts_made += 1
             self._move(S.REQUESTING_CONSENT, decision.reason, fx)
+            prompt = CONSENT_PROMPTS[min(episode.attempts_made - 1, len(CONSENT_PROMPTS) - 1)]
+            episode.open_request_prompt = prompt
+            episode.open_request_elapsed = round(episode.timer.elapsed(now), 2)
             fx.events.append(
                 self._event(
                     SessionEventType.CONSENT_REQUESTED,
@@ -280,10 +380,10 @@ class InterventionService:
                         episode_id=episode.id,
                         attempt=episode.attempts_made,
                         attempt_limit=self.settings.permission_request_limit,
-                        elapsed_seconds=round(episode.timer.elapsed(now), 2),
+                        elapsed_seconds=episode.open_request_elapsed,
                         max_wait_seconds=episode.timer.max_wait_seconds,
                         remaining_seconds=round(episode.timer.remaining(now), 2),
-                        prompt=CONSENT_PROMPTS[min(episode.attempts_made - 1, len(CONSENT_PROMPTS) - 1)],
+                        prompt=prompt,
                     ),
                 )
             )
@@ -340,14 +440,14 @@ class InterventionService:
     def consent(self, interpretation: ConsentInterpretation, now: datetime) -> Effects:
         fx = Effects()
         episode = self.episode
-        # Explicit requests for help are honoured in any active recall state, even
-        # if no request is currently open (the learner may ask at any time).
-        if interpretation.granted and self.state in (
-            S.THINKING,
-            S.WAITING_AGAIN,
-            S.REQUESTING_CONSENT,
-            S.TEACH_BACK,
-            S.LISTENING,
+        # "Yes" answers an open permission request and nothing else: a duplicated or
+        # late "yes" (double click, retry, second tab) must not grant more help.
+        # Explicit requests ("help me", "tell me the answer") are honoured in any
+        # active state, even with no request open: the learner may ask at any time.
+        answers_open_request = self.state == S.REQUESTING_CONSENT
+        explicit_request = interpretation.decision in (ConsentDecision.HELP_ME, ConsentDecision.EXPLICIT_ANSWER_REQUEST)
+        if interpretation.granted and (
+            answers_open_request or (explicit_request and self.state in (S.THINKING, S.WAITING_AGAIN, S.TEACH_BACK, S.LISTENING))
         ):
             if episode is not None:
                 episode.decisions.append(interpretation.decision)
@@ -397,6 +497,8 @@ class InterventionService:
         self._close_episode("paused", now)
         self._move(S.PAUSED, reason, fx)
         self.speaking = False
+        self.holds.clear()
+        self.hold_started_at = None
         fx.events.append(self._event(SessionEventType.SESSION_PAUSED, {"reason": reason}))
         return fx
 
@@ -415,6 +517,9 @@ class InterventionService:
             return fx
         self._close_episode("completed", now)
         self._move(S.COMPLETED, "session ended", fx)
+        self.speaking = False
+        self.holds.clear()
+        self.hold_started_at = None
         fx.events.append(self._event(SessionEventType.SESSION_COMPLETED, {}))
         return fx
 
@@ -428,6 +533,7 @@ class InterventionService:
         if episode is None:
             return None
         timer = episode.timer
+        now = self._effective_now(now)
         return RecallStatus(
             episode_id=episode.id,
             concept_id=episode.concept_id,
@@ -440,4 +546,15 @@ class InterventionService:
             next_request_in_seconds=(None if episode.timeout_applied else timer.next_request_in(now, episode.attempts_made)),
             remaining_seconds=round(timer.remaining(now), 2),
             timed_out=episode.timeout_applied,
+            timer_held=self.held,
+            pending_consent=(
+                PendingConsent(
+                    attempt=episode.attempts_made,
+                    attempt_limit=timer.permission_request_limit,
+                    prompt=episode.open_request_prompt,
+                    elapsed_at_request=episode.open_request_elapsed or 0.0,
+                )
+                if self.state == S.REQUESTING_CONSENT and episode.open_request_prompt
+                else None
+            ),
         )

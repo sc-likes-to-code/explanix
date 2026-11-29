@@ -36,7 +36,7 @@ export function CaieExplainer() {
               value={pace}
               onChange={setPace}
               options={(Object.keys(PACE_PRESETS) as Pace[]).map((p) => ({ value: p, label: PACE_PRESETS[p].label, hint: `${PACE_PRESETS[p].seconds}s` }))}
-              className="bg-white/10 [&_[role=radio]]:text-[#e9e4d8] [&_[aria-checked=true]]:text-ink"
+              tone="dark"
               size="lg"
             />
           </div>
@@ -47,7 +47,7 @@ export function CaieExplainer() {
               value={limit}
               onChange={setLimit}
               options={[1, 2, 3].map((n) => ({ value: n, label: String(n), hint: n === 1 ? "ask once" : `ask ${n}×` }))}
-              className="bg-white/10 [&_[role=radio]]:text-[#e9e4d8] [&_[aria-checked=true]]:text-ink"
+              tone="dark"
               size="lg"
             />
           </div>

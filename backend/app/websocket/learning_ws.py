@@ -7,8 +7,11 @@ Protocol (see docs/api.md#websocket):
    In development auth mode the token may be omitted.
 2. Server verifies the token and session ownership, then streams every
    ``SessionEvent`` for that session as JSON.
-3. Client may send SPEECH_STARTED / SPEECH_ENDED / TRANSCRIPT / CONSENT / PING.
+3. Client may send SPEECH_STARTED / SPEECH_ENDED (learner voice activity),
+   ASSISTANT_SPEECH_STARTED / ASSISTANT_SPEECH_ENDED (Explanix's TTS output),
+   TRANSCRIPT / CONSENT / PING.
 4. While connected, the server ticks the CAIE timers once per second.
+5. On disconnect, open speech is closed and any thinking-time hold released.
 
 Close codes: 4401 unauthenticated, 4404 session not found, 4400 bad message.
 """
@@ -87,6 +90,10 @@ async def learning_socket(websocket: WebSocket, session_id: str) -> None:
                         await websocket.send_json({"type": "PONG"})
                 elif message.type in (ClientMessageType.SPEECH_STARTED, ClientMessageType.SPEECH_ENDED):
                     await orchestrator.speech_activity(user, session_id, message.type == ClientMessageType.SPEECH_STARTED)
+                elif message.type in (ClientMessageType.ASSISTANT_SPEECH_STARTED, ClientMessageType.ASSISTANT_SPEECH_ENDED):
+                    await orchestrator.assistant_speech(
+                        user, session_id, message.type == ClientMessageType.ASSISTANT_SPEECH_STARTED
+                    )
                 elif message.type == ClientMessageType.TRANSCRIPT:
                     container.speech_limiter.check(user.id)
                     await orchestrator.submit_speech(
@@ -113,3 +120,9 @@ async def learning_socket(websocket: WebSocket, session_id: str) -> None:
         with contextlib.suppress(asyncio.CancelledError):
             await tick_task
         unsubscribe()
+        # Speech state reported by this connection is no longer trustworthy:
+        # close the open speaking segment and release any timer hold.
+        try:
+            await orchestrator.client_disconnected(session_id)
+        except Exception:
+            logger.warning("disconnect_cleanup_failed", extra={"session_id": session_id}, exc_info=True)

@@ -86,4 +86,36 @@ describe("session reducer", () => {
     expect(s.consent).toBeNull();
     expect(s.recallSyncedAt).toBeNull();
   });
+
+  it("restores an open permission request from a snapshot after a refresh", () => {
+    const snapshot = {
+      state: "REQUESTING_CONSENT",
+      messages: [],
+      recall: {
+        episode_id: "ep9",
+        elapsed_seconds: 52,
+        max_wait_seconds: 135,
+        timer_held: false,
+        pending_consent: { attempt: 2, attempt_limit: 2, prompt: "Last check from me", elapsed_at_request: 50 },
+      },
+    } as unknown as LearningSession;
+    const s = applySnapshot(initialLiveState(), snapshot, 1000);
+    expect(s.consent).toMatchObject({ episodeId: "ep9", attempt: 2, attemptLimit: 2, prompt: "Last check from me", maxWaitSeconds: 135 });
+  });
+
+  it("keeps the live consent event over the snapshot copy", () => {
+    let s = applyEvent(initialLiveState(), consentRequested());
+    const snapshot = {
+      state: "REQUESTING_CONSENT",
+      messages: [],
+      recall: { episode_id: "other", elapsed_seconds: 1, max_wait_seconds: 135, pending_consent: { attempt: 9, attempt_limit: 9, prompt: "x", elapsed_at_request: 1 } },
+    } as unknown as LearningSession;
+    s = applySnapshot(s, snapshot, 5);
+    expect(s.consent?.episodeId).toBe("ep1");
+  });
+
+  it("does not invent a consent card outside REQUESTING_CONSENT", () => {
+    const snapshot = { state: "WAITING_AGAIN", messages: [], recall: { episode_id: "ep", pending_consent: null } } as unknown as LearningSession;
+    expect(applySnapshot(initialLiveState(), snapshot, 5).consent).toBeNull();
+  });
 });

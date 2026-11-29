@@ -65,14 +65,22 @@ class GeminiProvider:
         except TimeoutError as exc:
             raise AIProviderError("Gemini request timed out") from exc
         except errors.APIError as exc:
+            # Includes 429 (rate limited) and 5xx. No retry here on purpose: this runs
+            # inside a live conversation, so the deterministic fallback is better than
+            # making the learner wait through backoff.
             logger.warning("gemini_api_error", extra={"code": getattr(exc, "code", None)})
             raise AIProviderError(f"Gemini API error ({getattr(exc, 'code', 'unknown')})") from exc
+        except Exception as exc:  # network, auth-library, SDK or unexpected client errors
+            # Every provider failure must surface as AIProviderError, or callers'
+            # fallbacks are bypassed and the learner's request fails outright.
+            logger.warning("gemini_client_error", extra={"error": type(exc).__name__})
+            raise AIProviderError(f"Gemini request failed ({type(exc).__name__})") from exc
 
         parsed = getattr(response, "parsed", None)
         if isinstance(parsed, schema):
             return parsed
         try:
-            return parse_structured(response.text or "", schema)
+            return parse_structured(getattr(response, "text", None) or "", schema)
         except (ValueError, ValidationError) as exc:
             raise AIProviderError("Gemini returned output that does not match the schema") from exc
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatClock, formatSeconds, percent, relativeDay } from "@/lib/format";
+import { formatClock, formatMinuteValue, formatSeconds, percent, relativeDay } from "@/lib/format";
 import { safeNext } from "@/lib/navigation";
 
 describe("safeNext", () => {
@@ -25,5 +25,18 @@ describe("format", () => {
     const before = now.getTime();
     expect(relativeDay(new Date(2026, 10, 28, 9).toISOString(), now)).toBe("Yesterday");
     expect(now.getTime()).toBe(before);
+  });
+});
+
+describe("formatMinuteValue", () => {
+  it.each([
+    [0, "0"],
+    [0.04, "<0.1"],
+    [1, "1"],
+    [2.46, "2.5"],
+    [9.94, "9.9"],
+    [12.4, "12"],
+  ])("%s min -> %s", (minutes, expected) => {
+    expect(formatMinuteValue(minutes)).toBe(expected);
   });
 });

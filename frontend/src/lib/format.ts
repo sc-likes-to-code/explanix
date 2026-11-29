@@ -20,6 +20,14 @@ export function formatMinutes(seconds: number): string {
   return m < 1 ? "<1 min" : `${m} min`;
 }
 
+/** Compact minutes for stat tiles: one decimal under 10, whole numbers above. */
+export function formatMinuteValue(minutes: number): string {
+  const m = Math.max(0, minutes);
+  if (m === 0) return "0";
+  if (m < 0.1) return "<0.1";
+  return m < 10 ? String(Math.round(m * 10) / 10) : String(Math.round(m));
+}
+
 export function percent(value: number): string {
   return `${Math.round(value * 100)}%`;
 }

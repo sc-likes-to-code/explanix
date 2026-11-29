@@ -6,9 +6,13 @@ The target is Supabase Postgres. The migrations live in `database/migrations/` a
 |---|---|
 | `20261129000001_initial_schema.sql` | Tables, constraints, indexes, `updated_at` triggers, and the `on_auth_user_created` trigger that creates a `public.users` row |
 | `20261129000002_row_level_security.sql` | RLS enabled on every table, plus the policies |
+| `20261129000003_speaking_time.sql` | `learning_sessions.speaking_seconds` (double, ≥ 0, default 0): the learner's speaking time |
 | `seeds/seed_demo.sql` | Optional demo rows. Read the file header before running it. |
 
-**Verification status.** Every file parses with the real PostgreSQL parser (`python scripts/check_sql.py`, via pglast). They have **not** been applied to a live database in this repository's validation. Apply them to a development project first.
+**Verification status.**
+
+- Every file parses with the real PostgreSQL parser (`python scripts/check_sql.py`, via pglast).
+- `backend/tests/unit/test_schema_consistency.py` checks that every Pydantic record field has a column, and that every enum value is allowed by the matching CHECK constraint. They have **not** been applied to a live database in this repository's validation. Apply them to a development project first.
 
 ## Applying the migrations
 
@@ -18,6 +22,7 @@ supabase link --project-ref <ref>
 supabase db push   # after copying the files into supabase/migrations/, or:
 psql "$DATABASE_URL" -f database/migrations/20261129000001_initial_schema.sql
 psql "$DATABASE_URL" -f database/migrations/20261129000002_row_level_security.sql
+psql "$DATABASE_URL" -f database/migrations/20261129000003_speaking_time.sql
 ```
 
 Then set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env`. The backend switches to `DATABASE_BACKEND=supabase` automatically.

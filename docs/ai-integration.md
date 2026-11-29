@@ -26,7 +26,7 @@ cd backend; $env:GEMINI_API_KEY="..."; .venv\Scripts\python -m pytest -m live -q
 - **Structured outputs only.** The schemas in `ai/schemas.py` are `ExplanationAnalysis`, `ConceptAnalysis`, `MisconceptionFinding`, `RecallContextAnalysis`, `ScaffoldMessage` and `TeachBackEvaluation`.
 - **Grounding.** Prompts include the topic reference from the knowledge base. The model may only cite expected-point ids and misconception ids from that reference. Unknown ids are discarded (`AIEvaluator`, `MisconceptionDetector.validate`).
 - **Versioned prompts.** Prompts live in `ai/prompts.py` as `PromptTemplate(name, version, template)`: `explanation_analysis`, `recall_context`, `scaffold` and `teach_back`, all at `v1`. Bump the version when you change wording, so evaluations can be compared.
-- **Safety by construction.** The model never decides *whether* to help; that is the CAIE's job. A scaffold request carries the authorised level, and `InterventionPolicy.authorize_ai_recommendation` clamps any level the model suggests.
+- **Safety by construction.** The model never decides *whether* to help; that is the CAIE's job. A scaffold request carries the level the CAIE chose. The model only words the scaffold: its `recommended_level` is ignored (`test_scaffold_level_is_decided_by_caie_not_gemini`). Every provider failure, including network errors, becomes `AIProviderError`, so the deterministic fallback always applies. Gemini is **not yet verified against the live API**.
 - **Bounded context.** `ai/context.py` (`ConversationContext`) keeps a bounded window of recent turns.
 
 ## Configuration

@@ -1,197 +1,296 @@
-# Explanix: handoff to Antigravity
+# Explanix: engineering handoff to Antigravity
 
-**State on 2026-11-29.** The foundation MVP is implemented, and all automated checks pass:
+**State on 2026-11-29, after the stabilization pass (Tasks 1–4).**
 
-- backend: 132 passed, 1 live test skipped;
-- frontend: typecheck, lint and 27 tests pass, and the production build succeeds;
-- SQL: parses cleanly.
+| Check | Result |
+|---|---|
+| Backend | 203 passed, 1 live test skipped; ruff lint and format clean |
+| Frontend | 48 tests pass; `tsc` and ESLint clean; `next build` succeeds |
+| SQL | All 3 migrations and the seed parse (pglast); schema-consistency tests pass |
 
-The app runs end to end locally with **no external credentials**, in development auth mode with the in-memory DB and the heuristic evaluator. Gemini and Supabase are implemented but have **not** been run against the live services.
+Everything runs locally with **no credentials**: development auth, the in-memory database, and the heuristic evaluator with knowledge-base scaffolds.
+
+Gemini, the Supabase database and Supabase Auth are implemented and tested against doubles, but **none has been run against the real service.**
+
+Companion documents:
+- [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md): status of every integration.
+- [CAIE_VERIFICATION.md](CAIE_VERIFICATION.md): the consent-engine audit and its test map.
+- [api.md](api.md), [database.md](database.md), [state-machine.md](state-machine.md), [voice-architecture.md](voice-architecture.md), [testing.md](testing.md).
 
 ---
 
-## 1. Completed functionality
+## 1. Architecture and technology stack
 
-**Product**
-- **Landing page** (`/`): hero with a live product preview, introduction, how it works, features, an interactive CAIE explainer, methodology, differentiation, final call to action, and footer.
-- **Auth:**
-  - sign-in and sign-up with Supabase Auth;
-  - an honest development mode when Supabase isn't configured;
-  - protected routes that redirect with `?next=`, with open-redirect protection;
-  - loading and error states.
-- **Dashboard.** Greeting, continue-session card, stats, recent sessions, mastery rings, revision suggestions, and topic cards. Sample data is labelled.
-- **Learning setup** (`/learn`):
-  - topic selection;
-  - pace presets (Quick 15 s, Balanced 45 s, Patient 120 s, Custom 5–300 s);
-  - permission limit (1, 2 or 3);
-  - timeout behaviour;
-  - a live explanation of T_max.
-- **Active learning interface** (`/session/[id]`):
-  - voice orb, state headline, live transcript, recall meter, and concept progress;
-  - misconception notices, pause, resume and end;
-  - text-to-speech, and a typed fallback;
-  - a WebSocket connection indicator.
-- **Consent interface.** A consent card with equal-weight Yes and No buttons, the attempt count, remaining thinking time, and a spoken-consent hint.
-- **Reports.**
-  - The list (`/reports`).
-  - The detail view (`/reports/[id]`): outcome distribution, correctness and completeness, per-concept covered and missing points, misconceptions (open or corrected), intervention counts (requests, yes, no/wait, unanswered, direct), and a suggested next session.
-- **Settings.** Pace, interval, limit, timeout, language, TTS on or off, voice, rate and spoken consent, with validation and a save bar.
+```
+Next.js 16 (App Router, React 19, TS strict, Tailwind v4, Motion, zustand)
+   │  REST /api/v1/*   (commands + snapshots)        Bearer <Supabase JWT> | none in dev
+   │  WS   /ws/learning/{id} (pushed events, 1 s server ticks)   first msg {"type":"AUTH"}
+   ▼
+FastAPI (Pydantic v2, pydantic-settings, httpx, PyJWT, google-genai)
+   api/v1/routes.py · websocket/learning_ws.py
+        ▼
+   SessionOrchestrator ── per-session SessionRuntime (in memory, asyncio.Lock)
+        ├─ InterventionService (CAIE, pure, injected clock)
+        ├─ ConsentController · RecallDetector · InterventionPolicy · RecallTimer
+        ├─ EvaluationEngine (AIEvaluator → Gemini | heuristic fallback)
+        ├─ ScaffoldingEngine (Gemini wording | knowledge-base fallback)
+        ├─ MisconceptionEngine · MasteryEngine · ListeningEngine · SpeakingClock
+        └─ Repository (InMemoryRepository | SupabaseRepository → PostgREST, service role)
+```
 
-**Backend**
-- The CAIE, complete and deterministic. See `docs/state-machine.md`.
-- The session orchestrator, with per-session locking and a persist-then-publish commit.
-- Engines: evaluation (Gemini or heuristic), misconception, scaffolding (four levels, with KB fallback), and mastery classification.
-- 3 knowledge-base topics: Photosynthesis, Newton's Laws, and Binary Search.
-- REST v1 and the WebSocket with typed events. Config validation, JSON logging, a uniform error shape, and rate limiting on speech.
-- Supabase JWT verification (JWKS, or HS256), and a Supabase repository through PostgREST with user-scoped queries.
-- SQL migrations for 10 tables with RLS, and a demo seed.
+Everything is wired once in `backend/app/core/container.py` (`build_container(settings, repo=, provider=, clock=)`).
 
-## 2. Existing architecture
+## 2. Important directories and files
 
-See `docs/architecture.md`. In brief:
+| Path | What it is |
+|---|---|
+| `backend/app/engines/intervention/intervention_service.py` | The CAIE coordinator. `InterventionService` methods return `Effects`. |
+| `backend/app/engines/intervention/intervention_state.py` | `TRANSITIONS`, `transition()`, `IllegalTransitionError` |
+| `backend/app/orchestrator/session_orchestrator.py` | Applies effects, persists, then publishes. `_runtime`, `_commit`, `_apply_effects`. |
+| `backend/app/orchestrator/runtime.py` | `SessionRuntime`: record, intervention, listening, speaking, lock |
+| `backend/app/schemas/` | `enums.py` (the shared vocabulary), `events.py`, `learning.py`, `dashboard.py`, `preferences.py` |
+| `backend/app/models/records.py` | Database records (one per table) |
+| `backend/app/core/` | `config.py` (Settings and its validation), `security.py`, `errors.py`, `rate_limit.py`, `container.py` |
+| `backend/app/knowledge/topics/*.json` | The knowledge base: Photosynthesis, Newton's Laws, Binary Search |
+| `frontend/src/components/learning/live-session.tsx` | The live session client |
+| `frontend/src/stores/session-reducer.ts` | Pure reducer with event-id deduplication; `consentFromSnapshot` |
+| `frontend/src/services/` | `api-client.ts`, `learning-socket.ts`, `voice/*` |
+| `frontend/src/types/api.ts`, `events.ts` | TypeScript mirrors of the backend schemas. Keep them in sync. |
+| `database/migrations/` | `…0001_initial_schema.sql`, `…0002_row_level_security.sql`, `…0003_speaking_time.sql` |
+| `scripts/check.ps1` / `check.sh`, `scripts/check_sql.py` | The full validation |
 
-- Next.js 16 talks to FastAPI over REST (commands and snapshots) and a WebSocket (pushed events and server ticks).
-- FastAPI layers: transport, then orchestrator, then pure engines, then the `Repository` and `LLMProvider` protocols.
-- All objects are wired once in `core/container.py`.
+## 3. Frontend pages and components
 
-## 3. Implemented components
+**Pages (`frontend/src/app`)**
 
-**Frontend `components/`**
-- **ui/** (design system): button, card, segmented, input, label, select, switch, slider, tabs, tooltip, dialog, badge, progress, separator, sonner, feedback, reveal, brand.
-- **voice/**: voice-orb (`VoiceOrb`, `Waveform`).
-- **learning/**: state-indicator, transcript, concept-progress, timing-settings, learn-setup, live-session.
-- **intervention/**: consent-card.
-- **dashboard/**: dashboard-parts.
-- **reports/**: report-view.
-- **landing/**: site-nav, hero, caie-explainer, sections.
-- **layout/**: providers, auth-provider, auth-form, app-shell.
+| Route | Page |
+|---|---|
+| `/` | Landing page, including the interactive `caie-explainer` |
+| `/sign-in`, `/sign-up` | `(auth)` group, `auth-form.tsx` |
+| `/dashboard` | `(app)` group: stats (`minutes_explaining`), recent sessions, mastery, labelled sample data |
+| `/learn` | `learn-setup.tsx`, `timing-settings.tsx` |
+| `/session/[id]` | `live-session.tsx` |
+| `/reports`, `/reports/[id]` | `report-view.tsx` |
+| `/settings` | `settings-view.tsx`, with a dirty-tracked save bar (`lib/preferences.ts`) |
 
-**Frontend services and hooks**
-- `services/`: api-client, learning-socket, and `voice/` (audio-capture, energy-vad, web-speech-stt, browser-tts).
-- `hooks/`: use-api, use-voice-input.
-- `stores/`: session-reducer, session-store.
+**Components (`frontend/src/components`)**
+- **`ui/`:** button, card, segmented (with a `tone` prop: light or dark), input, select, switch, slider, tabs, dialog, badge, progress, sonner, and others.
+- **`learning/`:** state-indicator, transcript (its own scroll container that follows new messages, with a "New messages" button), concept-progress, timing-settings, learn-setup, live-session.
+- **`intervention/`:** consent-card.
+- **`voice/`:** voice-orb.
+- **`dashboard/`**, **`reports/`**, **`landing/`**.
+- **`layout/`:** providers, auth-provider, auth-form, app-shell.
 
-**Backend**
-- `engines/intervention/*`: the CAIE modules.
-- `engines/{evaluation,misconception,scaffolding,mastery,listening}`.
-- `ai/*`.
-- `orchestrator/*`.
-- `services/*`.
-- `database/*`.
-- `api/v1/routes.py` and `websocket/learning_ws.py`.
+**Hooks:** `use-api`, `use-voice-input`, `use-media-query`.
 
-## 4. API contracts
+## 4. FastAPI modules and responsibilities
 
-See `docs/api.md`: every REST endpoint, the error shape, the WebSocket handshake, close codes, client messages, and every event payload. The TypeScript mirrors are in `frontend/src/types/api.ts` and `events.ts`.
+| Module | Responsibility |
+|---|---|
+| `api/v1/routes.py` | REST endpoints, with `UserDep` (auth) and `ContainerDep` |
+| `websocket/learning_ws.py` | AUTH handshake, snapshot on connect, client messages, 1 s ticker; on disconnect, calls `orchestrator.client_disconnected` |
+| `orchestrator/session_orchestrator.py` | All session commands: `create_session`, `submit_speech`, `submit_consent`, `speech_activity`, `assistant_speech`, `pause`, `resume`, `complete`, `tick`, `view` |
+| `orchestrator/event_bus.py` | In-process pub/sub per session (single instance) |
+| `engines/intervention/*` | The CAIE (see §12) |
+| `engines/evaluation/evaluation_engine.py` | `EvaluationEngine`, `AIEvaluator`, heuristic evaluator |
+| `engines/scaffolding/scaffolding_engine.py` | `ScaffoldingEngine.generate(concept, level, …)` returns a `Scaffold(level, message, source)` |
+| `engines/misconception`, `engines/mastery` | Detection and resolution; outcome classification |
+| `engines/listening/listening_engine.py`, `speaking_clock.py` | Transcript segmentation and the server STT/TTS protocols (unimplemented); `SpeakingClock` |
+| `ai/` | `provider.py` (`GeminiProvider`, `MockProvider`, `AIProviderError`), `reasoning_service.py`, `prompts.py`, `schemas.py`, `parser.py`, `context.py` |
+| `services/` | `dashboard_service`, `report_service`, `preference_service`, `topic_service`, `session_metrics` (`active_duration_seconds`, `speaking_seconds`) |
+| `database/` | `repository.py` (the protocol), `memory_repository.py`, `supabase_repository.py` |
 
-## 5. Database structure
+## 5. REST endpoints (all under `/api/v1`)
 
-See `docs/database.md`. The tables are:
+| Method & path | Response |
+|---|---|
+| `GET /health` | Status, plus which AI provider, database backend and auth mode are active |
+| `POST /auth/session` | The current user (`is_development_user`, `auth_mode`) |
+| `GET / PUT /preferences` | `LearningPreferences` |
+| `GET /topics`, `GET /topics/{id}` | `TopicSummary[]`, `TopicDetail` |
+| `POST /learning/sessions` | `201 LearningSession` (`{topic_id, settings?}`) |
+| `GET /learning/sessions` | `SessionSummary[]` (includes `duration_seconds` and `speaking_seconds`) |
+| `GET /learning/sessions/{id}` | `LearningSession`. Ticks first. `recall` includes `timer_held` and `pending_consent`. |
+| `POST …/{id}/speech` | `SpeechResult` (rate limited) |
+| `POST …/{id}/consent` | `ConsentResult` (`interpreted`, `granted`) |
+| `POST …/{id}/pause`, `/resume`, `/complete` | `ActionResult` |
+| `GET …/{id}/timeline`, `GET …/{id}/report` | Events; `LearningReport` (includes `speaking_seconds`) |
+| `GET /dashboard` | `DashboardResponse` (`stats.minutes_explaining`, `data_source`) |
 
+Errors use the envelope `{"error": {code, message, details?}}`. Status codes: 401 unauthenticated, 404 not found or not yours, 409 `invalid_state`, 422 validation, 429 rate limited, 502 upstream. The full contracts are in [api.md](api.md).
+
+## 6. WebSocket events and payloads
+
+**Client to server:**
+- `AUTH {token}`, which must be the first message, within 5 s
+- `SPEECH_STARTED` / `SPEECH_ENDED`
+- `ASSISTANT_SPEECH_STARTED` / `ASSISTANT_SPEECH_ENDED`
+- `TRANSCRIPT {text, is_final}`
+- `CONSENT {decision?, utterance?}`
+- `PING`, answered with `PONG`
+
+**Server to client:** `READY`, then `SessionEvent {id, type, session_id, occurred_at, payload}` for these types:
+- STUDENT_SPEECH_STARTED / _ENDED
+- TRANSCRIPT_UPDATED
+- RECALL_DETECTED
+- STATE_CHANGED
+- CONSENT_REQUESTED `{episode_id, attempt, attempt_limit, elapsed_seconds, max_wait_seconds, remaining_seconds, prompt}`
+- CONSENT_GRANTED / CONSENT_DENIED `{decision, source}`
+- INTERVENTION_STARTED / _COMPLETED `{level 1–4, message}`
+- RECALL_TIMEOUT
+- MISCONCEPTION_DETECTED
+- EVALUATION_UPDATED
+- ASSISTANT_MESSAGE `{text, kind, speak}`
+- CONCEPT_ADVANCED
+- SESSION_PAUSED / _RESUMED / _COMPLETED
+- ERROR
+
+**Close codes:** 4401 (unauthenticated), 4404 (not found or not yours), 4400 (malformed). Events can arrive by both REST and WS, so clients deduplicate by `id`.
+
+## 7. Database models and migrations
+
+There are ten tables, each mirrored by a record in `models/records.py`:
 - `users`
 - `user_preferences`
-- `learning_sessions`
+- `learning_sessions` (includes `paused_seconds`, `paused_at`, `speaking_seconds`, `report`)
 - `session_concepts`
 - `recall_episodes`
-- `intervention_events`, with an `assistance_requires_consent` check
+- `intervention_events` (`assistance_requires_consent` check)
 - `misconceptions`
 - `mastery_records`
 - `conversation_messages`
 - `session_events`
 
-RLS gives clients read access to their own rows. CAIE tables are written only by the backend.
+Every table has RLS enabled. Clients get select-own policies, and update-own on `users` and `user_preferences`. CAIE tables are written only by the backend, using the service role.
 
-## 6. Existing abstractions
+`tests/unit/test_schema_consistency.py` keeps the records and CHECK enums in sync with the SQL. **Repositories write `model_dump()` of the whole record:** adding a model field requires a migration.
 
-| Abstraction | Where | Implementations |
-|---|---|---|
-| `Repository` | `backend/app/database/repository.py` | `InMemoryRepository`, `SupabaseRepository` |
-| `LLMProvider` | `backend/app/ai/provider.py` | `GeminiProvider`, `MockProvider` |
-| `ReasoningService` | `backend/app/ai/reasoning_service.py` | Prompt, schema and provider calls |
-| Clock injection | `build_container(clock=…)` | Real UTC clock, `FakeClock` in tests |
-| `EventBus` | `backend/app/orchestrator/event_bus.py` | In-process pub/sub (single instance) |
-| Backend STT, TTS and VAD protocols | `backend/app/engines/listening/listening_engine.py` | **Not yet implemented** server-side |
-| Frontend `VoiceActivityDetector`, `SpeechToTextProvider`, `TextToSpeechProvider` | `frontend/src/services/voice/types.ts` | `EnergyVAD`, `WebSpeechSTT`, `BrowserTTS` |
-| Session reducer | `frontend/src/stores/session-reducer.ts` | Pure function, with dedupe by event id |
+## 8. Authentication
 
-## 7. Environment variables
+- **`AUTH_MODE=development`** (the default). Requests with no token, or with the token `development`, are the fixed learner `DEV_USER_ID`. The frontend falls back to this mode when `NEXT_PUBLIC_SUPABASE_*` is unset, and shows a badge. Production refuses it at startup.
+- **`AUTH_MODE=supabase`.** `core/security.py::authenticate_token` verifies the JWT with HS256 (`SUPABASE_JWT_SECRET`), or otherwise with JWKS (ES256/RS256, issuer and audience checked). The HS256 path is tested locally. **The JWKS path and the frontend Supabase sign-in are externally unverified.**
+- **Ownership.** Every read is scoped by `user_id` (`repo.get_session(session_id, user.id)`).
+- **Caveat.** The dev user plus the Supabase database fails the `users → auth.users` FK, so use real auth with the real database.
 
-The full lists are in `backend/.env.example` and `frontend/.env.example`.
+## 9. Gemini status
 
-- **Backend:**
-  - `ENVIRONMENT`, `LOG_LEVEL`, `LOG_JSON`, `CORS_ORIGINS`
-  - `AUTH_MODE`, `SUPABASE_JWT_SECRET`
-  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_BACKEND`
-  - `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_SECONDS`, `AI_PROVIDER`
-  - `STT_API_KEY`, `TTS_API_KEY` (reserved)
-  - `RATE_LIMIT_SPEECH_PER_MINUTE`
-- **Frontend:** `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+**Implemented but externally unverified.**
 
-## 8. Known limitations
+- `GeminiProvider.generate_structured` uses `response_schema`, a 20 s timeout and no retry. Every failure becomes `AIProviderError`; this was fixed in this pass, when non-API errors used to escape.
+- Gemini is used for explanation evaluation (`analyze_explanation`) and scaffold wording (`generate_scaffold`), with deterministic fallbacks for both.
+- `analyze_recall_context` and `evaluate_teach_back` are not wired in.
+- Offline tests: `tests/unit/test_gemini_provider_offline.py`. The live test, `tests/live/test_gemini_live.py`, is skipped without a key.
 
-- **Gemini and Supabase haven't been tested live.** No credentials were available. The code paths are unit-tested with explicit doubles. Run `pytest -m live` once a key exists, and apply the migrations to a development project.
-- **Migrations are only syntax-checked** (pglast). They haven't been executed against Postgres, and the RLS policies haven't been exercised.
-- **In-memory runtime state.**
-  - Session runtimes and the `EventBus` live in one process.
-  - Several API replicas would need sticky sessions or a shared bus, such as Redis or Supabase Realtime.
-  - The rate limiter is per process as well.
-- **Browser STT.**
-  - Chrome and Edge only; it falls back to typing elsewhere.
-  - Audio goes to the browser vendor's speech service (disclosed in the UI).
-  - The energy VAD is noise-sensitive.
-- **The CAIE clock runs while Explanix speaks.** This is noticeable only with very short custom intervals. See `docs/voice-architecture.md`.
-- **The heuristic evaluator is keyword-based.** It can miss paraphrases. Gemini is the intended evaluator.
-- **Teach-back.** Teach-back answers are evaluated like normal explanations. `ReasoningService.evaluate_teach_back` and `analyze_recall_context` exist but are not yet wired in.
-- **Docker.** The Dockerfiles and `docker-compose.yml` have not been built; the Docker daemon wasn't available.
-- **No end-to-end browser tests.** A manual end-to-end pass was done. Playwright tests are not included.
+## 10. Supabase status
 
-## 9. Unfinished functionality
+**Implemented but externally unverified.**
 
-- Wire `evaluate_teach_back` into the `TEACH_BACK` state, and `analyze_recall_context` into hint selection.
-- Exclude AI-speaking time from the CAIE episode clock (`AI_SPEECH_STARTED/ENDED` client messages).
-- Server-side streaming STT and TTS behind the existing backend protocols. Then make the server the authority for speech timing.
-- Spaced-repetition scheduling from `mastery_records`. Today, revision recommendations come from the latest outcomes.
-- A topic authoring workflow and more topics. Currently the knowledge base is JSON in `backend/app/knowledge/topics`.
-- Account features: password reset, profile editing, and data export and deletion.
-- Playwright end-to-end tests, and CI (GitHub Actions running `scripts/check.sh`).
+- `SupabaseRepository` talks to PostgREST over httpx. It is tested with `httpx.MockTransport` and has a malformed-UUID guard (a 404, not a 502).
+- The migrations parse and match the models, but they have **never been applied** to a real project.
+- There are no multi-write transactions.
 
-## 10. Recommended implementation order
+## 11. Voice input and output
 
-1. **Credentials and validation.** Create a Supabase dev project, apply the migrations, switch to `AUTH_MODE=supabase`, and run the full flow. Add a Gemini key and run `pytest -m live`.
-2. **CI.** Add a GitHub Actions workflow that runs `scripts/check.sh` and the SQL check.
-3. **Prompt tuning.** Collect real transcripts, then tune `explanation_analysis` and `scaffold`, bumping the prompt versions.
-4. **Teach-back evaluation** and **AI-speech-aware timing**.
-5. **Voice upgrade.** Model VAD first, then server STT and TTS.
-6. **Horizontal scaling.** A shared event bus and a shared rate limiter.
-7. Spaced repetition, more topics, and account features.
+- **Input (browser):** `AudioCapture` → `EnergyVAD` → `SPEECH_STARTED` / `_ENDED` over the WebSocket. `WebSpeechSTT` sends final transcripts to `POST /speech`. Chrome and Edge only; elsewhere the learner types.
+- **Output (browser):** `BrowserTTS` (`speechSynthesis`) speaks `ASSISTANT_MESSAGE`s with `speak: true`. Around each utterance, `live-session.tsx::markAiSpeaking` sends `ASSISTANT_SPEECH_*`, and the mic is suspended while it speaks.
+- **No audio reaches the backend.** Server-side STT/TTS is not built; `STT_API_KEY` and `TTS_API_KEY` are reserved.
 
-## 11. Files to inspect first
+## 12. CAIE state machine and timer ownership
 
-1. `backend/app/engines/intervention/intervention_service.py`: the CAIE coordinator.
-2. `backend/app/engines/intervention/intervention_state.py`: the transition table.
-3. `backend/app/orchestrator/session_orchestrator.py`: how everything is applied and persisted.
-4. `backend/app/schemas/events.py` and `frontend/src/types/events.ts`: the event contract.
-5. `backend/app/core/container.py` and `backend/app/core/config.py`: wiring and modes.
-6. `frontend/src/components/learning/live-session.tsx`: the live client.
-7. `frontend/src/stores/session-reducer.ts`: client state semantics.
-8. `database/migrations/*.sql`.
-9. `tests/unit/test_caie_state_machine.py`: the executable specification of the CAIE.
+- **States:** LISTENING, THINKING, REQUESTING_CONSENT, WAITING_AGAIN, ASSISTING, TEACH_BACK, PAUSED, COMPLETED. See [state-machine.md](state-machine.md).
+- **The server owns the clock.** `SessionOrchestrator.tick()` runs on each 1 s WS tick and on every `GET` of the session.
+- **Timing.** T_max = T_interval × (N + 1). Holds (`Hold.LEARNER_SPEAKING`, `Hold.ASSISTANT_SPEAKING`, capped at 120 s) freeze thinking time. Clients only interpolate between snapshots, and never while `timer_held`.
+- **Consent.** A bare "yes" grants help only while a request is open; "help me" or an answer request grants in any active state. Gemini never chooses the level.
 
-## 12. Architectural decisions that must not be changed casually
+The full audit and the test map are in [CAIE_VERIFICATION.md](CAIE_VERIFICATION.md).
 
-1. **Silence is never consent.**
-   - Only `yes`, `help_me` and `explicit_answer_request` grant help.
-   - Clients may not submit `unanswered` or `unclear`.
-   - The DB check `assistance_requires_consent` backs this up.
-2. **The server owns the CAIE clock and state.** Clients display state; they never decide it.
-3. **T_max = T_interval × (N + 1)**, with N between 1 and 3 and the interval between 5 and 300 s. Presets are fixed at 15, 45 and 120 s. The value is mirrored in `constants/learning.ts` and must match.
-4. **The AI never decides whether to help.** It only shapes help that the learner has already authorised, clamped by `authorize_ai_recommendation`.
-5. **Every AI step has a deterministic fallback,** and `/api/v1/health` reports honestly which path is active.
-6. **Secrets stay on the backend.**
-   - The service-role key and the Gemini key are never exposed through `NEXT_PUBLIC_*`.
-   - Backend queries are always filtered by `user_id`.
-   - Client-writable tables are limited to `users` and `user_preferences`.
-7. **No audio retention.** Only text reaches the server. There is no audio storage anywhere.
-8. **One event contract** feeds the WS, the timeline and `session_events`. Events are deduplicated by `id` on the client.
-9. **Engines are pure.** No I/O inside `engines/`. Time is injected.
-10. **Sample data is always labelled** (`data_source: sample` and `is_sample`) and never persisted.
+## 13. Known limitations and unresolved defects
+
+1. Gemini, the Supabase database and Supabase Auth have never run against the real services.
+2. The CAIE runtime lives in memory, in a single process. A restart loses open recall episodes. Tabs on the same session share holds.
+3. The rate limiter is per process and covers speech only.
+4. Supabase writes are not transactional.
+5. Scaffolding has four levels plus a teach-back state. Teach-back is not graded, and there is no separate "direct answer" level.
+6. Recall detection is heuristic (4 s silence plus phrase patterns). The heuristic evaluator is keyword-based.
+7. Browser STT is limited to Chrome and Edge (the audio goes to the browser vendor), and the energy VAD is sensitive to noise.
+8. There are no automated browser end-to-end tests; browser checks were manual. The Docker images have not been built.
+
+There are no known unresolved defects in what is implemented.
+
+## 14. Tests available
+
+- **Backend:** 13 files and 204 tests; see [testing.md](testing.md).
+  - The CAIE units: `test_caie_state_machine.py` and `test_caie_holds_and_speaking_time.py`.
+  - API scenarios: `test_caie_scenarios.py`.
+  - The Gemini offline tests, the schema-consistency tests, and the API and WebSocket tests.
+- **Frontend:** 8 files and 48 tests: the reducer, preferences, segmented, transcript, consent-card, the VAD, and the lib helpers.
+
+## 15. Commands for local verification
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/check.ps1   # everything, stops on first failure
+```
+
+Or step by step:
+
+```powershell
+cd backend; .venv\Scripts\python -m pytest -q
+.venv\Scripts\python -m ruff check app tests; .venv\Scripts\python -m ruff format --check app tests
+cd ..\frontend; npm run typecheck; npm run lint; npm test; npm run build
+cd ..; backend\.venv\Scripts\python scripts\check_sql.py
+cd backend; .venv\Scripts\python -m pytest -m live      # only with GEMINI_API_KEY set
+```
+
+To run the app: `uvicorn app.main:app --reload --port 8000` from `backend/`, and `npm run dev` from `frontend/`.
+
+## 16. Environment variables eventually needed
+
+These are names only; the templates are `backend/.env.example` and `frontend/.env.example`.
+
+**Backend (secret values stay here)**
+- `ENVIRONMENT=production`
+- `CORS_ORIGINS`
+- `AUTH_MODE=supabase`
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_JWT_SECRET` (legacy HS256 projects only)
+- `GEMINI_API_KEY`
+- Optional: `GEMINI_MODEL`, `GEMINI_TIMEOUT_SECONDS`, `RATE_LIMIT_SPEECH_PER_MINUTE`, `LOG_LEVEL`, `LOG_JSON`
+- Later: `STT_API_KEY`, `TTS_API_KEY`
+- `DATABASE_URL` is declared but unused.
+
+**Frontend (public)**
+- `NEXT_PUBLIC_API_URL`
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+
+## 17. Recommended next-phase sequence (planning only)
+
+1. **Supabase persistence.** Apply migrations 001→003 to a dev project and run the advisors. Then switch `DATABASE_BACKEND=supabase` and run a full session. Check every table and the report and dashboard against the in-memory results. Add a live repository test under `tests/live`.
+2. **Real authentication and authorization.** Set `AUTH_MODE=supabase` and test sign-up and sign-in on the frontend, the JWKS verification and the trigger that creates `public.users`. Then test cross-user isolation through the API and through RLS with the anon key.
+3. **Gemini.** Add the key and run `pytest -m live`. Collect real transcripts and compare the Gemini evaluation with the heuristic one. Tune the `explanation_analysis` and `scaffold` prompts (with version bumps), and measure latency against the timeout.
+4. **CAIE and learning intelligence.**
+   - Wire in `evaluate_teach_back` (grading the teach-back) and decide whether "direct answer" becomes its own level.
+   - Persist the open episode, so a restart can resume it or mark it `superseded`.
+   - Scope holds per connection.
+5. **Voice intelligence.**
+   - Replace the energy VAD with a model VAD.
+   - Add server-side streaming STT and TTS behind `engines/listening/listening_engine.py`, so the server becomes authoritative for speech timing.
+   - Validate with real microphones and accents.
+6. **End-to-end testing and production readiness.**
+   - Add Playwright E2E tests for the consent flows, plus CI running `scripts/check.sh`.
+   - Add a shared rate limiter and event bus (Redis, or Supabase Realtime) and observability.
+   - Build the Docker images, and add transactional writes for multi-row turns.
+
+## Architectural decisions not to change casually
+
+1. **Silence is never consent.** Only `yes` (for an open request), `help_me` and `explicit_answer_request` grant help. The DB check `assistance_requires_consent` backs this up.
+2. **The server owns the CAIE clock and state.**
+3. **T_max = T_interval × (N + 1)**, with N between 1 and 3 and the interval between 5 and 300 s. The value is mirrored in `frontend/src/constants/learning.ts`.
+4. **The AI never decides whether to help, or how much.**
+5. **Every AI step has a deterministic fallback,** and `/health` reports which path is active.
+6. **Secrets stay on the backend.** Every backend query is filtered by `user_id`.
+7. **No audio retention.**
+8. **One event contract** for the WS, the timeline and `session_events`, with client deduplication by `id`.
+9. **Engines are pure,** and time is injected.
+10. **Sample data is always labelled** and never persisted.

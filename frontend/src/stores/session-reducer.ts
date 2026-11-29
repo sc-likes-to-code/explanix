@@ -52,6 +52,22 @@ export const initialLiveState = (): LiveSessionState => ({
   recallSyncedAt: null,
 });
 
+/** Rebuild the open permission request from a snapshot (after a refresh or reconnect). */
+function consentFromSnapshot(session: LearningSession, now: number): ConsentPrompt | null {
+  const recall = session.recall;
+  const pending = recall?.pending_consent;
+  if (session.state !== "REQUESTING_CONSENT" || !recall || !pending) return null;
+  return {
+    episodeId: recall.episode_id,
+    attempt: pending.attempt,
+    attemptLimit: pending.attempt_limit,
+    maxWaitSeconds: recall.max_wait_seconds,
+    prompt: pending.prompt,
+    receivedAt: now,
+    elapsedAtRequest: recall.elapsed_seconds,
+  };
+}
+
 export function applySnapshot(state: LiveSessionState, session: LearningSession, now = Date.now()): LiveSessionState {
   const messages = session.messages.length ? session.messages : state.messages;
   return {
@@ -59,7 +75,9 @@ export function applySnapshot(state: LiveSessionState, session: LearningSession,
     session,
     state: session.state,
     messages,
-    consent: session.state === "REQUESTING_CONSENT" ? state.consent : null,
+    // A live CONSENT_REQUESTED event wins; otherwise the snapshot restores the
+    // open request, so refreshing mid-request still shows the Yes / No card.
+    consent: session.state === "REQUESTING_CONSENT" ? (state.consent ?? consentFromSnapshot(session, now)) : null,
     recallSyncedAt: session.recall ? now : null,
   };
 }

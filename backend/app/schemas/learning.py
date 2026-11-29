@@ -95,6 +95,15 @@ class ConceptProgress(BaseModel):
     is_current: bool = False
 
 
+class PendingConsent(BaseModel):
+    """The permission request currently awaiting an answer, if any."""
+
+    attempt: int
+    attempt_limit: int
+    prompt: str
+    elapsed_at_request: float
+
+
 class RecallStatus(BaseModel):
     episode_id: str
     concept_id: str | None
@@ -107,6 +116,11 @@ class RecallStatus(BaseModel):
     next_request_in_seconds: float | None
     remaining_seconds: float
     timed_out: bool
+    # True while thinking time is on hold because the learner or Explanix is speaking.
+    timer_held: bool = False
+    # Present only while state is REQUESTING_CONSENT, so a refreshed or reconnected
+    # client can show the open request (it is otherwise only sent as an event).
+    pending_consent: PendingConsent | None = None
 
 
 class ConversationMessage(BaseModel):
@@ -143,7 +157,10 @@ class SessionSummary(BaseModel):
     status: SessionStatus
     started_at: datetime
     ended_at: datetime | None
+    # Active (unpaused) session time; for unfinished sessions, up to the last activity.
     duration_seconds: float
+    # Time the learner actually spent speaking.
+    speaking_seconds: float = 0.0
     concepts_total: int
     concepts_independent: int
     is_sample: bool = False
@@ -210,6 +227,7 @@ class LearningReport(BaseModel):
     subject: str
     topic_name: str
     duration_seconds: float
+    speaking_seconds: float = 0.0
     status: SessionStatus
     concepts: list[ConceptReport]
     outcome_counts: dict[ConceptOutcome, int]

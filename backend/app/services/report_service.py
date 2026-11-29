@@ -22,6 +22,7 @@ from app.schemas.learning import (
     MisconceptionReport,
     NextSessionSuggestion,
 )
+from app.services.session_metrics import active_duration_seconds, speaking_seconds
 from app.services.topic_service import TopicService
 
 
@@ -82,13 +83,13 @@ class ReportService:
         ]
 
         now = datetime.now(UTC)
-        end = session.ended_at or now
         report = LearningReport(
             session_id=session.id,
             topic_id=topic.id,
             subject=topic.subject,
             topic_name=topic.name,
-            duration_seconds=max(0.0, round((end - session.started_at).total_seconds() - session.paused_seconds, 1)),
+            duration_seconds=active_duration_seconds(session),
+            speaking_seconds=speaking_seconds(session),
             status=session.status,
             concepts=concept_reports,
             outcome_counts={o: counts.get(o, 0) for o in ConceptOutcome},

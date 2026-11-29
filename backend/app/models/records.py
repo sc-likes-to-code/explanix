@@ -55,6 +55,8 @@ class SessionRecord(BaseModel):
     current_concept_id: str | None = None
     paused_seconds: float = 0.0
     paused_at: datetime | None = None
+    # Total time the learner was actually speaking (voice activity), in seconds.
+    speaking_seconds: float = 0.0
     started_at: datetime = Field(default_factory=_now)
     ended_at: datetime | None = None
     report: dict[str, Any] | None = None

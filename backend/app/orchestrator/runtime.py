@@ -13,6 +13,7 @@ from uuid import NAMESPACE_URL, uuid5
 from app.ai.context import ConversationContext
 from app.engines.intervention import InterventionService
 from app.engines.listening.listening_engine import ListeningEngine
+from app.engines.listening.speaking_clock import SpeakingClock
 from app.engines.mastery.mastery_engine import COMPLETE_THRESHOLD
 from app.engines.misconception.misconception_engine import MisconceptionTracker
 from app.models.records import SessionConceptRecord, SessionRecord
@@ -59,6 +60,8 @@ class SessionRuntime:
     context: ConversationContext = field(default_factory=ConversationContext)
     concepts: dict[str, ConceptState] = field(default_factory=dict)
     misconceptions: MisconceptionTracker = field(default_factory=MisconceptionTracker)
+    # Open learner speech segment (transient; closed totals live on record.speaking_seconds).
+    speaking: SpeakingClock = field(default_factory=SpeakingClock)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     @property

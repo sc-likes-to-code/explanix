@@ -132,6 +132,9 @@ class ClientMessageType(str, Enum):
     AUTH = "AUTH"
     SPEECH_STARTED = "SPEECH_STARTED"
     SPEECH_ENDED = "SPEECH_ENDED"
+    # Explanix's own voice output (client TTS) started / ended or was interrupted.
+    ASSISTANT_SPEECH_STARTED = "ASSISTANT_SPEECH_STARTED"
+    ASSISTANT_SPEECH_ENDED = "ASSISTANT_SPEECH_ENDED"
     TRANSCRIPT = "TRANSCRIPT"
     CONSENT = "CONSENT"
     PING = "PING"

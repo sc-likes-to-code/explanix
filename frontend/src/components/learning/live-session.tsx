@@ -8,10 +8,13 @@
  *  - learner speech: VAD start/stop → WS; final transcripts → REST /speech
  *    (the REST response also carries the resulting events; the store
  *    deduplicates them against the WebSocket copies)
- *  - Explanix replies are spoken with TTS while the microphone is suspended
+ *  - Explanix replies are spoken with TTS while the microphone is suspended;
+ *    TTS start/end is reported to the server (ASSISTANT_SPEECH_*), which holds
+ *    the learner's thinking time while Explanix is talking
  *
  * The server owns the CAIE state machine and all timers. The client only
- * interpolates countdowns between snapshots for display.
+ * interpolates countdowns between snapshots for display, and stops
+ * interpolating while the timer is held (anyone speaking).
  */
 
 import { AlertTriangle, ArrowLeft, Flag, Keyboard, Mic, MicOff, Pause, Play, Send, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
@@ -29,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { VoiceOrb, Waveform } from "@/components/voice/voice-orb";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useVoiceInput } from "@/hooks/use-voice-input";
 import { maxWaitSeconds } from "@/constants/learning";
 import { formatClock, formatSeconds } from "@/lib/format";
@@ -72,6 +76,20 @@ export function LiveSession() {
   const socket = useRef<LearningSocket | null>(null);
   const tts = useRef<BrowserTTS | null>(null);
   const spokenIds = useRef<Set<string>>(new Set());
+  const aiSpeakingRef = useRef(false);
+
+  // Explanix's voice output holds the learner's thinking time on the server.
+  // Only real changes are reported, so overlapping onstart/onend/cancel
+  // callbacks never produce duplicate hold events.
+  const markAiSpeaking = useCallback(
+    (speaking: boolean) => {
+      setAiSpeaking(speaking);
+      if (aiSpeakingRef.current === speaking) return;
+      aiSpeakingRef.current = speaking;
+      socket.current?.send({ type: speaking ? "ASSISTANT_SPEECH_STARTED" : "ASSISTANT_SPEECH_ENDED" });
+    },
+    [setAiSpeaking],
+  );
 
   // ---- initial load --------------------------------------------------------------
   const [attempt, setAttempt] = useState(0);
@@ -108,8 +126,11 @@ export function LiveSession() {
     };
   }, [id, loadedAt, receive]);
 
-  // Re-sync the authoritative snapshot when the state changes and periodically during a recall episode.
+  // Re-sync the authoritative snapshot when the state changes, when thinking time
+  // is held or released during a recall episode, and periodically while in one.
   const inRecall = state ? RECALL_STATES.has(state) : false;
+  const timerHeld = aiSpeaking || Boolean(store.session?.recall?.timer_held);
+  const heldInRecall = inRecall && timerHeld;
   useEffect(() => {
     if (!loadedAt || !state || state === "COMPLETED") return;
     let cancelled = false;
@@ -118,14 +139,15 @@ export function LiveSession() {
         .getSession(id)
         .then((snap) => !cancelled && setSnapshot(snap))
         .catch(() => undefined);
-    void sync();
-    if (!inRecall) return () => void (cancelled = true);
-    const t = setInterval(sync, 4000);
+    // A short delay lets a just-sent hold message reach the server first.
+    const first = setTimeout(sync, 250);
+    const t = inRecall ? setInterval(sync, 4000) : null;
     return () => {
       cancelled = true;
-      clearInterval(t);
+      clearTimeout(first);
+      if (t) clearInterval(t);
     };
-  }, [id, loadedAt, state, inRecall, setSnapshot]);
+  }, [id, loadedAt, state, inRecall, heldInRecall, setSnapshot]);
 
   // ---- voice ---------------------------------------------------------------------
   const language = prefs?.preferred_language ?? "en-US";
@@ -165,22 +187,23 @@ export function LiveSession() {
       voiceName: prefs?.voice.voice_name ?? undefined,
       language: prefs?.preferred_language,
       onStart: () => {
-        setAiSpeaking(true);
+        markAiSpeaking(true);
         suspend(true);
       },
       onEnd: () => {
-        setAiSpeaking(false);
+        markAiSpeaking(false);
         suspend(false);
       },
     });
-  }, [messages, ttsOn, prefs, setAiSpeaking, suspend]);
+  }, [messages, ttsOn, prefs, markAiSpeaking, suspend]);
 
   useEffect(() => {
     if (state === "PAUSED" || state === "COMPLETED") {
       tts.current?.cancel();
+      markAiSpeaking(false);
       void stopMic();
     }
-  }, [state, stopMic]);
+  }, [state, stopMic, markAiSpeaking]);
 
   useEffect(() => {
     if (lastError) {
@@ -218,13 +241,15 @@ export function LiveSession() {
   function toggleTts() {
     if (ttsOn) {
       tts.current?.cancel();
-      setAiSpeaking(false);
+      markAiSpeaking(false);
       suspend(false);
     }
     setTtsOn(!ttsOn);
   }
 
   // ---- derived display values -------------------------------------------------------
+  const wide = useMediaQuery("(min-width: 1024px)", true);
+  const latestFromExplanix = useMemo(() => [...messages].reverse().find((m) => m.role === "assistant") ?? null, [messages]);
   const now = useNow(Boolean(session && state !== "COMPLETED" && state !== "PAUSED"));
   const syncedAt = store.recallSyncedAt;
   const presentation: PresentationState | null = state ? (aiSpeaking ? "AI_SPEAKING" : state) : null;
@@ -235,12 +260,17 @@ export function LiveSession() {
     return session.elapsed_seconds + Math.max(0, (now - loadedAt) / 1000);
   }, [session, state, now, loadedAt]);
 
+  // Thinking time does not run while the learner or Explanix is speaking; the
+  // server holds it, so the display must not interpolate through a hold either.
+  const heldNow = timerHeld || voice.speaking;
   const recallElapsed = useMemo(() => {
-    if (consent) return consent.elapsedAtRequest + Math.max(0, (now - consent.receivedAt) / 1000);
     const recall = session?.recall;
-    if (!recall || !syncedAt) return null;
-    return recall.elapsed_seconds + (inRecall ? Math.max(0, (now - syncedAt) / 1000) : 0);
-  }, [consent, session?.recall, syncedAt, now, inRecall]);
+    if (recall && syncedAt) {
+      return recall.elapsed_seconds + (inRecall && !heldNow ? Math.max(0, (now - syncedAt) / 1000) : 0);
+    }
+    if (consent) return consent.elapsedAtRequest + (heldNow ? 0 : Math.max(0, (now - consent.receivedAt) / 1000));
+    return null;
+  }, [consent, session?.recall, syncedAt, now, inRecall, heldNow]);
 
   if (loadError) {
     return (
@@ -308,9 +338,9 @@ export function LiveSession() {
         {/* voice column */}
         <section aria-label="Voice" className="flex flex-col items-center lg:sticky lg:top-24 lg:self-start">
           {current && (
-            <div className="mb-4 w-full rounded-2xl border border-line bg-surface px-5 py-4 text-center">
+            <div className="mb-3 w-full rounded-2xl border border-line bg-surface px-5 py-3 text-center lg:mb-4 lg:py-4">
               <p className="text-eyebrow text-chalk">Now explaining</p>
-              <p className="mt-1 font-display text-[1.45rem] leading-tight">{current.name}</p>
+              <p className="mt-1 font-display text-[1.3rem] leading-tight lg:text-[1.45rem]">{current.name}</p>
             </div>
           )}
           <StatePill state={presentation} className="mb-2" />
@@ -321,9 +351,22 @@ export function LiveSession() {
             speaking={voice.speaking}
             disabled={micBlocked}
             onToggle={() => (voice.active ? void voice.stop() : void voice.start())}
-            size={250}
+            size={wide ? 250 : 184}
           />
           <StateHeadline state={presentation} />
+
+          {/* Mobile: what Explanix last said, right under the controls, so the
+              learner never has to scroll to the conversation to follow along. */}
+          {latestFromExplanix && !completed && !(consent && state === "REQUESTING_CONSENT") && (
+            <a
+              href="#conversation"
+              className="mt-1 mb-1 block w-full rounded-2xl border-l-2 border-sky/60 bg-surface px-4 py-3 text-left lg:hidden"
+              aria-label="Latest from Explanix. Open the full conversation."
+            >
+              <span className="text-eyebrow text-sky">Explanix said</span>
+              <span className="mt-0.5 line-clamp-3 block text-body text-ink-soft">{latestFromExplanix.text}</span>
+            </a>
+          )}
 
           {inRecall && recallElapsed !== null && !consent && (
             <RecallMeter elapsed={recallElapsed} interval={settings.thinking_interval_seconds} maxWait={maxWait} limit={settings.permission_request_limit} />
@@ -433,13 +476,17 @@ export function LiveSession() {
           </div>
         </section>
 
-        {/* transcript column */}
-        <section aria-label="Transcript" className="ruled min-h-[50vh] rounded-3xl border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7.5rem)] lg:self-start lg:overflow-y-auto">
-          <div className="mb-4 flex items-center justify-between">
+        {/* transcript column: fixed heading, independently scrolling message list */}
+        <section
+          id="conversation"
+          aria-label="Transcript"
+          className="flex h-[min(62dvh,560px)] min-h-0 scroll-mt-20 flex-col overflow-hidden rounded-3xl border border-line bg-surface lg:sticky lg:top-24 lg:h-[calc(100dvh-7.5rem)] lg:self-start"
+        >
+          <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-4 sm:px-6">
             <h2 className="text-h3">Conversation</h2>
             <span className="text-caption text-ink-faint">{messages.filter((m) => m.role === "student").length} of your turns</span>
           </div>
-          <Transcript messages={messages} partial={partial || store.partialTranscript} />
+          <Transcript className="flex-1" messages={messages} partial={partial || store.partialTranscript} />
         </section>
 
         {/* progress column */}

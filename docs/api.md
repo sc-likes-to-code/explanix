@@ -85,6 +85,7 @@
 - `decision` may be `yes`, `no`, `wait`, `help_me`, or `explicit_answer_request`.
 - A client may never submit `unanswered` or `unclear`. The server rejects both with a 422.
 - An `utterance` is interpreted on the server. Negated requests such as "no, don't help me" are recognised, and mixed signals resolve to `unclear`. Unclear and unanswered never grant help.
+- A bare `yes` only answers an **open** request (state `REQUESTING_CONSENT`). A duplicate or late `yes` is a no-op: it returns `granted: false` and no events. `help_me` and `explicit_answer_request` grant help in any active state, because the learner may ask at any time.
 - Speech sent to `/speech` while a consent request is open is treated as the answer when it is a recognisable consent reply. Otherwise it is treated as explanation.
 
 **`LearningSession`** carries:
@@ -93,9 +94,13 @@
 - `status`: `active` \| `paused` \| `completed`.
 - `settings`: the timing snapshot taken when the session was created.
 - `concepts[]`: each with completeness, correctness, max_assistance_level, open misconception, and is_current.
-- `recall`: the open episode's timer (`elapsed_seconds`, `attempts_made`, `attempt_limit`, `next_request_in_seconds`, `remaining_seconds`, `timed_out`).
+- `recall`: the open episode's timer (`elapsed_seconds`, `attempts_made`, `attempt_limit`, `next_request_in_seconds`, `remaining_seconds`, `timed_out`, `timer_held`, `pending_consent`).
+  - `timer_held` is true while thinking time is frozen because the learner or Explanix is speaking.
+  - `pending_consent` is `{attempt, attempt_limit, prompt, elapsed_at_request}`, sent only while the state is `REQUESTING_CONSENT`, so a refreshed or reconnected client can show the open request again.
 - `messages[]`
 - `elapsed_seconds`: excludes paused time.
+
+**`SessionSummary`** and **`LearningReport`** also carry `speaking_seconds`, the time the learner actually spent speaking (from `SPEECH_STARTED`/`SPEECH_ENDED`, capped at 120 s per segment). `duration_seconds` is active session time. For an unfinished session it runs to the last activity, not to the current time.
 
 **`LearningReport`** carries:
 
@@ -110,7 +115,7 @@
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/v1/dashboard` | `DashboardResponse`. `data_source` is `live`, or `sample` when the learner has no history. Every sample item carries `is_sample: true`, and sample data is never persisted. |
+| GET | `/api/v1/dashboard` | `DashboardResponse`. `data_source` is `live`, or `sample` when the learner has no history. Every sample item carries `is_sample: true`, and sample data is never persisted. `stats.minutes_explaining` is the sum of `speaking_seconds` ÷ 60, rounded to 0.1. It replaces the old `minutes_learned`, which was wall-clock time. |
 
 ## WebSocket `/ws/learning/{session_id}`
 
@@ -133,10 +138,13 @@ Clients must not retry on these codes. Any other close is retried with capped ex
 | `type` | Fields | Effect |
 |---|---|---|
 | `AUTH` | `token` | Must be the first message |
-| `SPEECH_STARTED` / `SPEECH_ENDED` | — | Voice-activity edges. These drive silence detection. |
+| `SPEECH_STARTED` / `SPEECH_ENDED` | — | Voice-activity edges. These drive silence detection, hold the thinking-time clock while the learner speaks, and measure speaking time. Duplicate starts are ignored. |
+| `ASSISTANT_SPEECH_STARTED` / `ASSISTANT_SPEECH_ENDED` | — | Sent around Explanix's TTS. Thinking time is frozen in between (holds cap at 120 s) and the remaining time is preserved. They are released on pause, complete and disconnect. |
 | `TRANSCRIPT` | `text`, `is_final` | Same as POST `/speech` |
 | `CONSENT` | `decision?`, `utterance?` | Same as POST `/consent`, with source `voice` or `button` |
 | `PING` | — | The server replies `{"type":"PONG"}` |
+
+On disconnect, the server closes any open speaking segment and releases all timer holds. A disconnect is never treated as an answer to a consent request.
 
 Handling errors from client messages comes back as an `ERROR` event (`{code, message}`). The socket stays open.
 

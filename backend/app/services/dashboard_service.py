@@ -15,6 +15,7 @@ from app.models.records import SessionRecord
 from app.schemas.dashboard import DashboardResponse, LearningStats, RevisionRecommendation, TopicMastery
 from app.schemas.enums import ConceptOutcome, SessionStatus
 from app.schemas.learning import SessionSummary
+from app.services.session_metrics import active_duration_seconds, speaking_seconds
 from app.services.topic_service import TopicService
 
 
@@ -25,7 +26,6 @@ class DashboardService:
 
     def _summary(self, s: SessionRecord, concepts_independent: int = 0) -> SessionSummary:
         topic = self.topics.get(s.topic_id)
-        end = s.ended_at or datetime.now(UTC)
         return SessionSummary(
             id=s.id,
             topic_id=s.topic_id,
@@ -34,7 +34,8 @@ class DashboardService:
             status=s.status,
             started_at=s.started_at,
             ended_at=s.ended_at,
-            duration_seconds=max(0.0, (end - s.started_at).total_seconds() - s.paused_seconds),
+            duration_seconds=active_duration_seconds(s),
+            speaking_seconds=speaking_seconds(s),
             concepts_total=topic.concept_count,
             concepts_independent=concepts_independent,
         )
@@ -60,7 +61,8 @@ class DashboardService:
 
         independent_by_session = {s.id: self._independent(s) for s in completed}
 
-        total_minutes = sum(self._summary(s).duration_seconds for s in sessions) / 60
+        # Actual learner speaking time, not session wall-clock time (see session_metrics).
+        minutes_explaining = sum(speaking_seconds(s) for s in sessions) / 60
         explained = len(mastery)
         independent = sum(1 for m in mastery if m.last_outcome == ConceptOutcome.INDEPENDENT)
         days = {s.started_at.date() for s in sessions}
@@ -107,7 +109,7 @@ class DashboardService:
             data_source="live",
             stats=LearningStats(
                 sessions_completed=len(completed),
-                minutes_learned=round(total_minutes),
+                minutes_explaining=round(minutes_explaining, 1),
                 concepts_explained=explained,
                 independent_recall_rate=round(independent / explained, 2) if explained else 0.0,
                 consent_respected_rate=1.0,  # assistance is never given without consent, by construction
@@ -125,8 +127,8 @@ class DashboardService:
         topics = self.topics.list()
         by_id = {t.id: t for t in topics}
         sample_sessions = []
-        for i, (topic_id, minutes, independent) in enumerate(
-            [("biology-photosynthesis", 14, 3), ("physics-newtons-laws", 11, 1), ("cs-binary-search", 9, 2)]
+        for i, (topic_id, minutes, spoken, independent) in enumerate(
+            [("biology-photosynthesis", 14, 9, 3), ("physics-newtons-laws", 11, 7, 1), ("cs-binary-search", 9, 5, 2)]
         ):
             t = by_id.get(topic_id)
             if t is None:
@@ -142,6 +144,7 @@ class DashboardService:
                     started_at=started,
                     ended_at=started + timedelta(minutes=minutes),
                     duration_seconds=minutes * 60,
+                    speaking_seconds=spoken * 60,
                     concepts_total=t.concept_count,
                     concepts_independent=independent,
                     is_sample=True,
@@ -152,7 +155,7 @@ class DashboardService:
             data_source="sample",
             stats=LearningStats(
                 sessions_completed=3,
-                minutes_learned=34,
+                minutes_explaining=21,
                 concepts_explained=8,
                 independent_recall_rate=0.62,
                 consent_respected_rate=1.0,
