@@ -42,6 +42,13 @@ class AIProvider(str, Enum):
     MOCK = "mock"
 
 
+class VoiceProviderMode(str, Enum):
+    AUTO = "auto"
+    ELEVENLABS = "elevenlabs"
+    BROWSER = "browser"
+    MOCK = "mock"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -74,14 +81,28 @@ class Settings(BaseSettings):
     gemini_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     ai_provider: AIProvider | None = None  # auto-detected when unset
 
-    # --- Voice providers (consumed in the next stage) -----------------------
+    # --- Voice providers (ElevenLabs primary + browser fallback) ------------
+    voice_tts_provider: VoiceProviderMode = VoiceProviderMode.AUTO
+    voice_stt_provider: VoiceProviderMode = VoiceProviderMode.AUTO
+    elevenlabs_api_key: str | None = None
+    elevenlabs_base_url: str = "https://api.elevenlabs.io"
+    elevenlabs_tts_model: str = "eleven_flash_v2_5"
+    elevenlabs_tts_multilingual_model: str = "eleven_multilingual_v2"
+    elevenlabs_stt_model: str = "scribe_v2_realtime"
+    elevenlabs_voice_id: str = "JBFqnCBsd6RMkjVDRZzb"
+    elevenlabs_voice_id_hi: str | None = None
+    elevenlabs_voice_id_bn: str | None = None
+    elevenlabs_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
+    elevenlabs_max_retries: int = Field(default=1, ge=0, le=3)
+    # Legacy/reserved aliases (still honored as fallback when ELEVENLABS_API_KEY is unset)
     stt_api_key: str | None = None
     tts_api_key: str | None = None
 
     # --- Rate limiting --------------------------------------------------------
     rate_limit_speech_per_minute: int = Field(default=60, ge=1)
+    rate_limit_voice_per_minute: int = Field(default=60, ge=1)
 
-    @field_validator("supabase_url")
+    @field_validator("supabase_url", "elevenlabs_base_url")
     @classmethod
     def _strip_url(cls, value: str | None) -> str | None:
         return value.rstrip("/") if value else value
@@ -97,6 +118,10 @@ class Settings(BaseSettings):
             raise ValueError("DATABASE_BACKEND=supabase requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
         if self.ai_provider == AIProvider.GEMINI and not self.gemini_api_key:
             raise ValueError("AI_PROVIDER=gemini requires GEMINI_API_KEY")
+        if self.voice_tts_provider == VoiceProviderMode.ELEVENLABS and not self.effective_tts_api_key:
+            raise ValueError("VOICE_TTS_PROVIDER=elevenlabs requires ELEVENLABS_API_KEY (or TTS_API_KEY)")
+        if self.voice_stt_provider == VoiceProviderMode.ELEVENLABS and not self.effective_stt_api_key:
+            raise ValueError("VOICE_STT_PROVIDER=elevenlabs requires ELEVENLABS_API_KEY (or STT_API_KEY)")
 
         if self.environment == Environment.PRODUCTION:
             if self.auth_mode == AuthMode.DEVELOPMENT:
@@ -116,6 +141,14 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def effective_tts_api_key(self) -> str | None:
+        return self.elevenlabs_api_key or self.tts_api_key
+
+    @property
+    def effective_stt_api_key(self) -> str | None:
+        return self.elevenlabs_api_key or self.stt_api_key
 
     @property
     def is_production(self) -> bool:

@@ -25,6 +25,8 @@ const LANGUAGES = [
   { value: "en-GB", label: "English (UK)" },
   { value: "en-IN", label: "English (India)" },
   { value: "hi-IN", label: "Hindi" },
+  { value: "bn-IN", label: "Bengali (India)" },
+  { value: "bn-BD", label: "Bengali (Bangladesh)" },
   { value: "es-ES", label: "Spanish" },
   { value: "fr-FR", label: "French" },
   { value: "de-DE", label: "German" },
@@ -144,7 +146,7 @@ function PreferencesForm({ initial }: { initial: UserPreferences }) {
           <ToggleRow
             id="tts"
             label="Explanix speaks its replies"
-            description="Uses your browser's built-in speech. Turn off to read replies instead."
+            description="Uses natural voice synthesis when configured, with browser speech fallback. Turn off to read replies instead."
             checked={prefs.voice.tts_enabled}
             onChange={(v) => setVoice({ tts_enabled: v })}
           />

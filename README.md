@@ -25,7 +25,7 @@ T_max = T_interval × (N + 1)        e.g. 45 s × (2 + 1) = 135 s
 | AI | Google Gemini via `google-genai` (structured JSON output). Runs on the backend only. |
 | Data / auth | Supabase Postgres + Auth, with SQL migrations and row-level security on every table |
 | Realtime | WebSocket `/ws/learning/{session_id}` carrying typed events |
-| Voice (dev-grade) | Browser energy VAD, Web Speech API speech-to-text, `speechSynthesis` text-to-speech, all behind provider interfaces |
+| Voice | `AdaptiveSpeechVAD`, ElevenLabs TTS streaming + Scribe Realtime STT (with `WebSpeechSTT` & `speechSynthesis` fallbacks), all behind provider interfaces |
 
 ## Repository structure
 

@@ -1,6 +1,6 @@
 import type { SpeakOptions, TextToSpeechProvider } from "./types";
 
-/** Development TTS adapter using the browser's speechSynthesis. */
+/** Fallback TTS adapter using the browser's speechSynthesis. */
 export class BrowserTTS implements TextToSpeechProvider {
   readonly name = "browser-speech-synthesis";
 
@@ -8,11 +8,12 @@ export class BrowserTTS implements TextToSpeechProvider {
     return typeof window !== "undefined" && "speechSynthesis" in window;
   }
 
-  speak(text: string, { rate = 1, voiceName, language, onStart, onEnd }: SpeakOptions = {}) {
+  speak(text: string, { rate = 1, voiceName, language, onStart, onEnd, onError }: SpeakOptions = {}) {
     if (!this.isAvailable) {
       onEnd?.();
       return;
     }
+    window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = rate;
     if (language) utterance.lang = language;
@@ -20,9 +21,20 @@ export class BrowserTTS implements TextToSpeechProvider {
       const voice = window.speechSynthesis.getVoices().find((v) => v.name === voiceName);
       if (voice) utterance.voice = voice;
     }
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      onEnd?.();
+    };
     utterance.onstart = () => onStart?.();
-    utterance.onend = () => onEnd?.();
-    utterance.onerror = () => onEnd?.();
+    utterance.onend = finish;
+    utterance.onerror = (event) => {
+      if (event.error !== "interrupted" && event.error !== "canceled") {
+        onError?.(`Browser speech error: ${event.error}`);
+      }
+      finish();
+    };
     window.speechSynthesis.speak(utterance);
   }
 

@@ -83,8 +83,8 @@ export type ClientMessage =
   | { type: "SPEECH_ENDED" }
   /** Explanix's own voice output started / ended (or was interrupted): holds thinking time. */
   | { type: "ASSISTANT_SPEECH_STARTED" }
-  | { type: "ASSISTANT_SPEECH_ENDED" }
-  | { type: "TRANSCRIPT"; text: string; is_final: boolean }
+  | { type: "ASSISTANT_SPEECH_ENDED"; interrupted?: boolean }
+  | { type: "TRANSCRIPT"; text: string; is_final: boolean; confidence?: number | null; language?: string }
   | { type: "CONSENT"; decision?: ConsentDecision; utterance?: string }
   | { type: "PING" };
 

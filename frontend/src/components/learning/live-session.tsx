@@ -39,9 +39,11 @@ import { formatClock, formatSeconds } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { api, errorMessage } from "@/services/api-client";
 import { LearningSocket, type SocketStatus } from "@/services/learning-socket";
+import { ManagedAudioPlayback } from "@/services/voice/audio-playback-manager";
 import { BrowserTTS } from "@/services/voice/browser-tts";
+import { ElevenLabsTTS } from "@/services/voice/elevenlabs-tts";
 import { useSessionStore } from "@/stores/session-store";
-import type { ConsentSubmission, PresentationState, UserPreferences } from "@/types/api";
+import type { ConsentSubmission, PresentationState, UserPreferences, VoiceCapabilitiesResponse } from "@/types/api";
 
 const RECALL_STATES = new Set(["THINKING", "REQUESTING_CONSENT", "WAITING_AGAIN"]);
 
@@ -65,6 +67,7 @@ export function LiveSession() {
 
   const [loadError, setLoadError] = useState<unknown>(null);
   const [prefs, setPrefs] = useState<UserPreferences | null>(null);
+  const [voiceCaps, setVoiceCaps] = useState<VoiceCapabilitiesResponse | null>(null);
   const [socketStatus, setSocketStatus] = useState<SocketStatus>("idle");
   const [partial, setPartial] = useState("");
   const [typing, setTyping] = useState(false);
@@ -74,19 +77,20 @@ export function LiveSession() {
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
 
   const socket = useRef<LearningSocket | null>(null);
-  const tts = useRef<BrowserTTS | null>(null);
-  const spokenIds = useRef<Set<string>>(new Set());
+  const playback = useRef<ManagedAudioPlayback | null>(null);
   const aiSpeakingRef = useRef(false);
 
   // Explanix's voice output holds the learner's thinking time on the server.
   // Only real changes are reported, so overlapping onstart/onend/cancel
   // callbacks never produce duplicate hold events.
   const markAiSpeaking = useCallback(
-    (speaking: boolean) => {
+    (speaking: boolean, interrupted = false) => {
       setAiSpeaking(speaking);
       if (aiSpeakingRef.current === speaking) return;
       aiSpeakingRef.current = speaking;
-      socket.current?.send({ type: speaking ? "ASSISTANT_SPEECH_STARTED" : "ASSISTANT_SPEECH_ENDED" });
+      socket.current?.send(
+        speaking ? { type: "ASSISTANT_SPEECH_STARTED" } : { type: "ASSISTANT_SPEECH_ENDED", interrupted },
+      );
     },
     [setAiSpeaking],
   );
@@ -95,12 +99,17 @@ export function LiveSession() {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    tts.current = new BrowserTTS();
-    Promise.all([api.getSession(id), api.getPreferences()])
-      .then(([snapshot, preferences]) => {
+    const manager = new ManagedAudioPlayback(new ElevenLabsTTS(), new BrowserTTS(), false);
+    playback.current = manager;
+    Promise.all([api.getSession(id), api.getPreferences(), api.voiceCapabilities().catch(() => null)])
+      .then(([snapshot, preferences, capabilities]) => {
         if (cancelled) return;
         // Messages already on screen at load time are never read aloud.
-        spokenIds.current = new Set(snapshot.messages.map((m) => m.id));
+        snapshot.messages.forEach((m) => manager.markSpoken(m.id));
+        if (capabilities) {
+          setVoiceCaps(capabilities);
+          manager.setPreferPrimary(capabilities.tts_streaming_supported);
+        }
         setSnapshot(snapshot);
         setPrefs(preferences);
         setTtsOn(preferences.voice.tts_enabled);
@@ -109,7 +118,8 @@ export function LiveSession() {
       .catch((err: unknown) => !cancelled && setLoadError(err));
     return () => {
       cancelled = true;
-      tts.current?.cancel();
+      manager.dispose();
+      playback.current = null;
       reset();
     };
   }, [id, attempt, setSnapshot, reset]);
@@ -151,10 +161,20 @@ export function LiveSession() {
 
   // ---- voice ---------------------------------------------------------------------
   const language = prefs?.preferred_language ?? "en-US";
+  const suspendRef = useRef<(value: boolean) => void>(() => undefined);
+
+  const interruptAssistant = useCallback(() => {
+    if (!aiSpeakingRef.current && !playback.current?.isPlaying) return;
+    playback.current?.cancel();
+    markAiSpeaking(false, true);
+    suspendRef.current(false);
+  }, [markAiSpeaking]);
+
   const submitText = useCallback(
     async (text: string, confidence: number | null = null) => {
       const trimmed = text.trim();
       if (!trimmed) return;
+      interruptAssistant();
       setPartial("");
       try {
         const result = await api.submitSpeech(id, { text: trimmed, is_final: true, confidence, language });
@@ -164,28 +184,41 @@ export function LiveSession() {
         toast.error("That didn't reach Explanix", { description: errorMessage(err) });
       }
     },
-    [id, language, receive, setSnapshot],
+    [id, language, receive, setSnapshot, interruptAssistant],
   );
 
-  const voice = useVoiceInput(language, {
-    onSpeechStart: () => socket.current?.send({ type: "SPEECH_STARTED" }),
-    onSpeechEnd: () => socket.current?.send({ type: "SPEECH_ENDED" }),
-    onPartial: setPartial,
-    onFinal: (text, confidence) => void submitText(text, confidence),
-  });
+  const voice = useVoiceInput(
+    language,
+    {
+      onSpeechStart: () => socket.current?.send({ type: "SPEECH_STARTED" }),
+      onSpeechEnd: () => socket.current?.send({ type: "SPEECH_ENDED" }),
+      onPartial: setPartial,
+      onFinal: (text, confidence) => void submitText(text, confidence),
+      onInterrupt: interruptAssistant,
+    },
+    { preferServerStt: Boolean(voiceCaps?.stt_realtime_supported) },
+  );
   const { suspend, stop: stopMic } = voice;
-
-  // Speak new assistant messages; keep the mic suspended while speaking so TTS isn't transcribed.
   useEffect(() => {
-    const fresh = messages.filter((m) => m.role === "assistant" && !spokenIds.current.has(m.id));
+    suspendRef.current = suspend;
+  }, [suspend]);
+
+  // Speak new assistant messages; keep STT suspended while speaking so TTS isn't self-transcribed.
+  useEffect(() => {
+    const manager = playback.current;
+    if (!manager) return;
+    const fresh = messages.filter((m) => m.role === "assistant" && !manager.hasSpoken(m.id));
     if (!fresh.length) return;
-    fresh.forEach((m) => spokenIds.current.add(m.id));
-    if (!ttsOn || !tts.current?.isAvailable) return;
+    fresh.forEach((m) => manager.markSpoken(m.id));
+    if (!ttsOn) return;
+    const langCaps = voiceCaps?.supported_languages.find((l) => l.code === language);
+    const useServerTts = Boolean(voiceCaps?.tts_streaming_supported && (langCaps ? langCaps.tts_supported : true));
+    manager.setPreferPrimary(useServerTts);
     const text = fresh.map((m) => m.text).join(" ");
-    tts.current.speak(text, {
+    void manager.play(text, {
       rate: prefs?.voice.speech_rate ?? 1,
       voiceName: prefs?.voice.voice_name ?? undefined,
-      language: prefs?.preferred_language,
+      language,
       onStart: () => {
         markAiSpeaking(true);
         suspend(true);
@@ -195,11 +228,11 @@ export function LiveSession() {
         suspend(false);
       },
     });
-  }, [messages, ttsOn, prefs, markAiSpeaking, suspend]);
+  }, [messages, ttsOn, prefs, language, voiceCaps, markAiSpeaking, suspend]);
 
   useEffect(() => {
     if (state === "PAUSED" || state === "COMPLETED") {
-      tts.current?.cancel();
+      playback.current?.cancel();
       markAiSpeaking(false);
       void stopMic();
     }
@@ -232,7 +265,7 @@ export function LiveSession() {
   const pause = () => run(() => api.pause(id));
   const resume = () => run(() => api.resume(id));
   async function finish() {
-    tts.current?.cancel();
+    playback.current?.cancel();
     await stopMic();
     const result = await run(() => api.complete(id));
     if (result) router.push(`/reports/${id}`);
@@ -240,7 +273,7 @@ export function LiveSession() {
 
   function toggleTts() {
     if (ttsOn) {
-      tts.current?.cancel();
+      playback.current?.cancel();
       markAiSpeaking(false);
       suspend(false);
     }
@@ -417,6 +450,11 @@ export function LiveSession() {
                   </TooltipTrigger>
                   <TooltipContent>{ttsOn ? "Explanix speaks replies" : "Replies are text only"}</TooltipContent>
                 </Tooltip>
+                {aiSpeaking && (
+                  <Button variant="outline" size="sm" onClick={interruptAssistant}>
+                    Interrupt &amp; speak
+                  </Button>
+                )}
               </div>
             )}
             {voice.active && <Waveform bars={voice.bars} tone={presentation === "AI_SPEAKING" ? "sky" : "chalk"} className="h-8 w-56" />}

@@ -191,9 +191,10 @@ Every table has RLS enabled. Clients get select-own policies, and update-own on 
 
 ## 11. Voice input and output
 
-- **Input (browser):** `AudioCapture` → `EnergyVAD` → `SPEECH_STARTED` / `_ENDED` over the WebSocket. `WebSpeechSTT` sends final transcripts to `POST /speech`. Chrome and Edge only; elsewhere the learner types.
-- **Output (browser):** `BrowserTTS` (`speechSynthesis`) speaks `ASSISTANT_MESSAGE`s with `speak: true`. Around each utterance, `live-session.tsx::markAiSpeaking` sends `ASSISTANT_SPEECH_*`, and the mic is suspended while it speaks.
-- **No audio reaches the backend.** Server-side STT/TTS is not built; `STT_API_KEY` and `TTS_API_KEY` are reserved.
+- **Input (browser + optional ElevenLabs Scribe Realtime):** `AudioCapture` → `AdaptiveSpeechVAD` (speech-band + adaptive noise floor) → `SPEECH_STARTED` / `_ENDED` over WebSocket. `FallbackSTTProvider` uses `ElevenLabsRealtimeSTT` (via backend-minted single-use token `POST /api/v1/voice/stt/token`) when configured, falling back seamlessly to `WebSpeechSTT` or typed input.
+- **Output (ElevenLabs streaming + browser fallback):** `ManagedAudioPlayback` streams `POST /api/v1/voice/tts` (`ElevenLabsTTS`) when configured, falling back to `BrowserTTS` (`speechSynthesis`). Around playback, `live-session.tsx::markAiSpeaking` sends `ASSISTANT_SPEECH_*`.
+- **Echo prevention & interruption:** `AdaptiveSpeechVAD` uses a speaking guard + post-TTS cooldown; learners can interrupt Explanix via barge-in, the "Interrupt & speak" button, or typing, which cancels playback, prevents replay, and releases the CAIE hold.
+- **External verification status:** ElevenLabs TTS and Scribe Realtime STT are implemented and tested with `httpx.MockTransport` and `MockTTSProvider`/`MockSTTProvider`, but **not yet verified against the live ElevenLabs API** (no `ELEVENLABS_API_KEY` supplied).
 
 ## 12. CAIE state machine and timer ownership
 

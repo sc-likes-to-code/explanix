@@ -14,6 +14,7 @@ from app.core.config import Settings
 from app.core.rate_limit import RateLimiter
 from app.database import Repository, build_repository
 from app.engines.evaluation.evaluation_engine import AIEvaluator, EvaluationEngine
+from app.engines.listening.voice_providers import VoiceServiceBundle, build_voice_providers
 from app.engines.scaffolding.scaffolding_engine import ScaffoldingEngine
 from app.orchestrator.event_bus import EventBus
 from app.orchestrator.session_orchestrator import Clock, SessionOrchestrator, utcnow
@@ -35,6 +36,8 @@ class Container:
     dashboard: DashboardService
     bus: EventBus
     speech_limiter: RateLimiter
+    voice: VoiceServiceBundle
+    voice_limiter: RateLimiter
 
 
 def build_container(
@@ -42,6 +45,7 @@ def build_container(
     *,
     repo: Repository | None = None,
     provider: LLMProvider | None = None,
+    voice: VoiceServiceBundle | None = None,
     clock: Clock = utcnow,
 ) -> Container:
     repo = repo or build_repository(settings)
@@ -69,4 +73,6 @@ def build_container(
         dashboard=DashboardService(repo, topics),
         bus=bus,
         speech_limiter=RateLimiter(settings.rate_limit_speech_per_minute, 60),
+        voice=voice or build_voice_providers(settings),
+        voice_limiter=RateLimiter(settings.rate_limit_voice_per_minute, 60),
     )
