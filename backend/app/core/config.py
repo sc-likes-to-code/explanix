@@ -1,0 +1,127 @@
+"""Application configuration.
+
+All configuration is read from environment variables (or a local `.env` file)
+and validated once at startup. Nothing else in the codebase should read
+`os.environ` directly.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+from functools import lru_cache
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Environment(str, Enum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class AuthMode(str, Enum):
+    """How API callers are authenticated.
+
+    - ``supabase``: a Supabase Auth access token (JWT) is required.
+    - ``development``: requests without a token are attributed to a fixed
+      development user. Never allowed in production.
+    """
+
+    SUPABASE = "supabase"
+    DEVELOPMENT = "development"
+
+
+class DatabaseBackend(str, Enum):
+    MEMORY = "memory"
+    SUPABASE = "supabase"
+
+
+class AIProvider(str, Enum):
+    GEMINI = "gemini"
+    MOCK = "mock"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "Explanix API"
+    environment: Environment = Environment.DEVELOPMENT
+    log_level: str = "INFO"
+    log_json: bool = False
+
+    # Comma-separated list of allowed origins for CORS.
+    cors_origins: str = "http://localhost:3000"
+
+    # --- Auth -----------------------------------------------------------
+    auth_mode: AuthMode = AuthMode.DEVELOPMENT
+    dev_user_id: str = "00000000-0000-4000-8000-000000000001"
+    dev_user_email: str = "dev@explanix.local"
+    dev_user_name: str = "Dev Learner"
+    # Optional: legacy HS256 JWT secret. When absent, tokens are verified
+    # against the project's JWKS endpoint (asymmetric signing keys).
+    supabase_jwt_secret: str | None = None
+
+    # --- Supabase ---------------------------------------------------------
+    supabase_url: str | None = None
+    supabase_service_role_key: str | None = None
+    database_url: str | None = None
+    database_backend: DatabaseBackend | None = None  # auto-detected when unset
+
+    # --- AI -----------------------------------------------------------------
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    ai_provider: AIProvider | None = None  # auto-detected when unset
+
+    # --- Voice providers (consumed in the next stage) -----------------------
+    stt_api_key: str | None = None
+    tts_api_key: str | None = None
+
+    # --- Rate limiting --------------------------------------------------------
+    rate_limit_speech_per_minute: int = Field(default=60, ge=1)
+
+    @field_validator("supabase_url")
+    @classmethod
+    def _strip_url(cls, value: str | None) -> str | None:
+        return value.rstrip("/") if value else value
+
+    @model_validator(mode="after")
+    def _resolve_and_validate(self) -> Settings:
+        if self.database_backend is None:
+            self.database_backend = DatabaseBackend.SUPABASE if self.supabase_configured else DatabaseBackend.MEMORY
+        if self.ai_provider is None:
+            self.ai_provider = AIProvider.GEMINI if self.gemini_api_key else AIProvider.MOCK
+
+        if self.database_backend == DatabaseBackend.SUPABASE and not self.supabase_configured:
+            raise ValueError("DATABASE_BACKEND=supabase requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
+        if self.ai_provider == AIProvider.GEMINI and not self.gemini_api_key:
+            raise ValueError("AI_PROVIDER=gemini requires GEMINI_API_KEY")
+
+        if self.environment == Environment.PRODUCTION:
+            if self.auth_mode == AuthMode.DEVELOPMENT:
+                raise ValueError("AUTH_MODE=development is not allowed in production")
+            if self.database_backend == DatabaseBackend.MEMORY:
+                raise ValueError("The in-memory database is not allowed in production")
+            if "*" in self.cors_origin_list:
+                raise ValueError("Wildcard CORS origins are not allowed in production")
+        if self.auth_mode == AuthMode.SUPABASE and not self.supabase_url:
+            raise ValueError("AUTH_MODE=supabase requires SUPABASE_URL")
+        return self
+
+    @property
+    def supabase_configured(self) -> bool:
+        return bool(self.supabase_url and self.supabase_service_role_key)
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == Environment.PRODUCTION
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

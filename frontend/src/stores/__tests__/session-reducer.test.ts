@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+
+import { applyEvent, applyEvents, applySnapshot, initialLiveState } from "@/stores/session-reducer";
+import type { LearningSession } from "@/types/api";
+import type { EventPayloads, SessionEvent, SessionEventType } from "@/types/events";
+
+let n = 0;
+function ev<T extends SessionEventType>(type: T, payload: EventPayloads[T], id = `e${++n}`): SessionEvent {
+  return { id, type, session_id: "s1", occurred_at: "2026-11-29T10:00:00Z", payload } as SessionEvent;
+}
+
+const consentRequested = () =>
+  ev("CONSENT_REQUESTED", {
+    episode_id: "ep1",
+    attempt: 1,
+    attempt_limit: 2,
+    elapsed_seconds: 45,
+    max_wait_seconds: 135,
+    remaining_seconds: 90,
+    prompt: "Would a hint help?",
+  });
+
+describe("session reducer", () => {
+  it("ignores an event delivered twice (REST + WebSocket)", () => {
+    const msg = ev("ASSISTANT_MESSAGE", { message_id: "m1", text: "Hi", kind: "system", speak: true }, "dup");
+    const once = applyEvent(initialLiveState(), msg);
+    const twice = applyEvent(once, msg);
+    expect(twice).toBe(once);
+    expect(twice.messages).toHaveLength(1);
+  });
+
+  it("does not duplicate a message that arrives under two event ids", () => {
+    const a = ev("ASSISTANT_MESSAGE", { message_id: "m1", text: "Hi", kind: "system", speak: true });
+    const b = ev("ASSISTANT_MESSAGE", { message_id: "m1", text: "Hi", kind: "system", speak: true });
+    expect(applyEvents(initialLiveState(), [a, b]).messages).toHaveLength(1);
+  });
+
+  it("opens a consent prompt and clears it when the learner answers", () => {
+    let s = applyEvent(initialLiveState(), consentRequested(), 1000);
+    expect(s.state).toBe("REQUESTING_CONSENT");
+    expect(s.consent).toMatchObject({ attempt: 1, attemptLimit: 2, elapsedAtRequest: 45, receivedAt: 1000 });
+    s = applyEvent(s, ev("CONSENT_DENIED", { episode_id: "ep1", decision: "no", source: "button", utterance: null }));
+    expect(s.consent).toBeNull();
+  });
+
+  it("clears the consent prompt when the state moves on", () => {
+    let s = applyEvent(initialLiveState(), consentRequested());
+    s = applyEvent(s, ev("STATE_CHANGED", { previous: "REQUESTING_CONSENT", current: "WAITING_AGAIN", reason: "unanswered" }));
+    expect(s.state).toBe("WAITING_AGAIN");
+    expect(s.consent).toBeNull();
+  });
+
+  it("tracks partial then final transcripts", () => {
+    let s = applyEvent(initialLiveState(), ev("TRANSCRIPT_UPDATED", { message_id: "t1", text: "plants use", is_final: false, full_transcript_chars: 10 }));
+    expect(s.partialTranscript).toBe("plants use");
+    expect(s.messages).toHaveLength(0);
+    s = applyEvent(s, ev("TRANSCRIPT_UPDATED", { message_id: "t1", text: "plants use light", is_final: true, full_transcript_chars: 16 }));
+    expect(s.partialTranscript).toBe("");
+    expect(s.messages[0]).toMatchObject({ role: "student", text: "plants use light" });
+  });
+
+  it("pauses, resumes and completes", () => {
+    let s = applyEvent(initialLiveState(), consentRequested());
+    s = applyEvent(s, ev("SESSION_PAUSED", {} as EventPayloads["SESSION_PAUSED"]));
+    expect(s.state).toBe("PAUSED");
+    expect(s.consent).toBeNull();
+    s = applyEvent(s, ev("SESSION_RESUMED", {} as EventPayloads["SESSION_RESUMED"]));
+    expect(s.state).toBe("LISTENING");
+    s = applyEvent(s, ev("SESSION_COMPLETED", {} as EventPayloads["SESSION_COMPLETED"]));
+    expect(s.state).toBe("COMPLETED");
+  });
+
+  it("records each misconception once and surfaces errors", () => {
+    const m = { misconception_id: "x", concept_id: "c", statement: "Plants eat soil", correction: "They make sugar", evidence: "eat soil" } as EventPayloads["MISCONCEPTION_DETECTED"];
+    let s = applyEvents(initialLiveState(), [ev("MISCONCEPTION_DETECTED", m), ev("MISCONCEPTION_DETECTED", m)]);
+    expect(s.misconceptions).toHaveLength(1);
+    s = applyEvent(s, ev("ERROR", { code: "x", message: "Boom" } as EventPayloads["ERROR"]));
+    expect(s.lastError).toBe("Boom");
+  });
+
+  it("lets a server snapshot override derived state", () => {
+    let s = applyEvent(initialLiveState(), consentRequested());
+    const snapshot = { state: "LISTENING", messages: [], recall: null } as unknown as LearningSession;
+    s = applySnapshot(s, snapshot, 5);
+    expect(s.state).toBe("LISTENING");
+    expect(s.consent).toBeNull();
+    expect(s.recallSyncedAt).toBeNull();
+  });
+});

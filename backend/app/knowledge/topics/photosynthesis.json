@@ -1,0 +1,116 @@
+{
+  "id": "biology-photosynthesis",
+  "subject": "Biology",
+  "name": "Photosynthesis",
+  "description": "How plants turn light, water and carbon dioxide into glucose and oxygen.",
+  "difficulty": "introductory",
+  "estimated_minutes": 12,
+  "accent": "leaf",
+  "concepts": [
+    {
+      "id": "photo-overview",
+      "name": "Inputs and outputs",
+      "definition": "Photosynthesis is the process in which plants, algae and some bacteria use light energy to convert carbon dioxide and water into glucose and oxygen.",
+      "essential_facts": [
+        "The reactants are carbon dioxide and water; the products are glucose and oxygen.",
+        "The overall equation is 6CO2 + 6H2O + light energy -> C6H12O6 + 6O2.",
+        "Light energy is converted into chemical energy stored in glucose."
+      ],
+      "relationships": [{ "target_concept_id": "photo-chloroplast", "relation": "takes place in" }],
+      "expected_points": [
+        { "id": "p-co2", "text": "Carbon dioxide is taken in as a reactant", "keywords": ["carbon dioxide", "co2"] },
+        { "id": "p-water", "text": "Water is a reactant", "keywords": ["water", "h2o"] },
+        { "id": "p-light", "text": "Light energy drives the process", "keywords": ["light", "sunlight", "sun"] },
+        { "id": "p-glucose", "text": "Glucose (sugar) is produced", "keywords": ["glucose", "sugar", "c6h12o6"] },
+        { "id": "p-oxygen", "text": "Oxygen is released as a by-product", "keywords": ["oxygen", "o2"] }
+      ],
+      "socratic_questions": [
+        "If a plant is building sugar, where do you think the carbon atoms in that sugar come from?",
+        "What does a plant need to take in from its surroundings for photosynthesis to happen?"
+      ],
+      "hints": [
+        "Think about the gas we breathe out — plants take that in.",
+        "Two things come out of photosynthesis: one is food for the plant, the other is a gas we breathe."
+      ]
+    },
+    {
+      "id": "photo-chloroplast",
+      "name": "Chloroplasts and chlorophyll",
+      "definition": "Photosynthesis happens in chloroplasts, organelles containing the green pigment chlorophyll, which absorbs light.",
+      "essential_facts": [
+        "Chlorophyll absorbs mostly red and blue light and reflects green light, which is why leaves look green.",
+        "Chloroplasts are concentrated in leaf mesophyll cells."
+      ],
+      "relationships": [{ "target_concept_id": "photo-light-reactions", "relation": "hosts" }],
+      "expected_points": [
+        { "id": "c-chloroplast", "text": "It takes place in chloroplasts", "keywords": ["chloroplast", "chloroplasts"] },
+        { "id": "c-chlorophyll", "text": "Chlorophyll is the pigment that absorbs light", "keywords": ["chlorophyll", "pigment"] },
+        { "id": "c-green", "text": "Chlorophyll reflects green light", "keywords": ["reflects green", "green light", "looks green", "why leaves are green"] }
+      ],
+      "socratic_questions": ["Which part of a plant cell is specialised to capture light?"],
+      "hints": ["The organelle's name starts with 'chloro-' — the same root as the green pigment inside it."]
+    },
+    {
+      "id": "photo-light-reactions",
+      "name": "Light-dependent reactions",
+      "definition": "In the thylakoid membranes, light energy splits water, releasing oxygen and producing ATP and NADPH.",
+      "essential_facts": [
+        "Water is split (photolysis), and this is the source of the oxygen released.",
+        "ATP and NADPH carry energy to the Calvin cycle."
+      ],
+      "relationships": [{ "target_concept_id": "photo-calvin", "relation": "supplies energy to" }],
+      "expected_points": [
+        { "id": "l-thylakoid", "text": "They happen in the thylakoids", "keywords": ["thylakoid", "thylakoids", "grana"] },
+        { "id": "l-split-water", "text": "Water is split and oxygen comes from water", "keywords": ["split water", "splits water", "splitting water", "water is split", "photolysis", "oxygen comes from water", "oxygen from water"] },
+        { "id": "l-atp", "text": "ATP and NADPH are produced", "keywords": ["atp", "nadph"] }
+      ],
+      "socratic_questions": ["When water is broken apart in the chloroplast, what happens to its oxygen atoms?"],
+      "hints": ["The oxygen a plant releases doesn't come from carbon dioxide — think about the other reactant."]
+    },
+    {
+      "id": "photo-calvin",
+      "name": "Calvin cycle",
+      "definition": "In the stroma, the Calvin cycle uses ATP and NADPH to fix carbon dioxide into sugars.",
+      "essential_facts": [
+        "The enzyme RuBisCO fixes carbon dioxide.",
+        "It does not directly require light, but depends on products of the light reactions."
+      ],
+      "relationships": [],
+      "expected_points": [
+        { "id": "k-stroma", "text": "It takes place in the stroma", "keywords": ["stroma"] },
+        { "id": "k-fix", "text": "Carbon dioxide is fixed into sugar", "keywords": ["carbon fixation", "fix carbon", "fixes carbon", "fixing carbon", "calvin cycle"] },
+        { "id": "k-uses-atp", "text": "It uses ATP and NADPH from the light reactions", "keywords": ["uses atp", "uses the atp", "using atp", "from the light reactions", "powered by atp"] }
+      ],
+      "socratic_questions": ["Once the plant has ATP and NADPH, what could it use that energy to build?"],
+      "hints": ["This stage happens in the fluid around the thylakoids and builds sugar from a gas."]
+    }
+  ],
+  "misconceptions": [
+    {
+      "id": "m-food-from-soil",
+      "concept_id": "photo-overview",
+      "statement": "Plants get their food (mass) from the soil.",
+      "correction": "Most of a plant's mass comes from carbon dioxide in the air; soil provides water and minerals, not food.",
+      "indicators": ["food from the soil", "food from soil", "get their food from the soil", "eat soil", "mass comes from the soil", "soil gives them food"]
+    },
+    {
+      "id": "m-oxygen-from-co2",
+      "concept_id": "photo-light-reactions",
+      "statement": "The oxygen released comes from carbon dioxide.",
+      "correction": "The oxygen released comes from splitting water molecules.",
+      "indicators": ["oxygen comes from carbon dioxide", "oxygen from carbon dioxide", "oxygen from co2", "co2 is turned into oxygen", "carbon dioxide turns into oxygen", "carbon dioxide into oxygen"]
+    },
+    {
+      "id": "m-no-respiration",
+      "concept_id": "photo-overview",
+      "statement": "Plants photosynthesise instead of respiring.",
+      "correction": "Plants carry out cellular respiration all the time, as well as photosynthesis when there is light.",
+      "indicators": ["plants don't respire", "plants do not respire", "plants don't breathe", "instead of respiration"]
+    }
+  ],
+  "example_questions": [
+    "Explain how a plant makes its own food.",
+    "Where does the oxygen released by plants come from?",
+    "Why are leaves green?"
+  ]
+}

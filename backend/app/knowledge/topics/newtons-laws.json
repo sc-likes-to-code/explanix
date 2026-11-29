@@ -1,0 +1,91 @@
+{
+  "id": "physics-newtons-laws",
+  "subject": "Physics",
+  "name": "Newton's Laws of Motion",
+  "description": "Inertia, force and acceleration, and action–reaction pairs.",
+  "difficulty": "introductory",
+  "estimated_minutes": 15,
+  "accent": "ember",
+  "concepts": [
+    {
+      "id": "newton-first",
+      "name": "First law (inertia)",
+      "definition": "An object stays at rest or moves at constant velocity unless acted on by a net (unbalanced) external force.",
+      "essential_facts": [
+        "Inertia is an object's resistance to changes in its motion; more mass means more inertia.",
+        "Constant velocity needs no net force — friction is why things slow down on Earth."
+      ],
+      "relationships": [{ "target_concept_id": "newton-second", "relation": "is the zero-force case of" }],
+      "expected_points": [
+        { "id": "n1-rest", "text": "Objects at rest stay at rest", "keywords": ["stays at rest", "stay at rest", "remain at rest", "remains at rest"] },
+        { "id": "n1-motion", "text": "Moving objects keep moving at constant velocity", "keywords": ["constant velocity", "constant speed", "keeps moving", "keep moving", "stays in motion", "stay in motion", "straight line"] },
+        { "id": "n1-net-force", "text": "Unless a net/unbalanced force acts", "keywords": ["unbalanced force", "net force", "unless a force", "unless acted on", "external force"] },
+        { "id": "n1-inertia", "text": "This property is called inertia", "keywords": ["inertia"] }
+      ],
+      "socratic_questions": ["If you slide a puck on perfectly frictionless ice, what do you expect it to do — and why?"],
+      "hints": ["Think about what changes motion, rather than what keeps it going."]
+    },
+    {
+      "id": "newton-second",
+      "name": "Second law (F = ma)",
+      "definition": "The net force on an object equals its mass times its acceleration: F = ma.",
+      "essential_facts": [
+        "Acceleration is in the direction of the net force.",
+        "For the same force, a larger mass accelerates less."
+      ],
+      "relationships": [],
+      "expected_points": [
+        { "id": "n2-fma", "text": "Force equals mass times acceleration", "keywords": ["f equals ma", "f ma", "f = ma", "force equals mass times acceleration", "mass times acceleration"] },
+        { "id": "n2-direction", "text": "Acceleration points in the direction of the net force", "keywords": ["same direction", "direction of the force", "direction of the net force"] },
+        { "id": "n2-mass", "text": "More mass means less acceleration for the same force", "keywords": ["more mass", "heavier", "larger mass", "less acceleration", "accelerates less"] }
+      ],
+      "socratic_questions": ["If you push an empty cart and a full cart equally hard, which speeds up more?"],
+      "hints": ["The law links three quantities: one you apply, one the object has, and one that describes changing velocity."]
+    },
+    {
+      "id": "newton-third",
+      "name": "Third law (action–reaction)",
+      "definition": "When one object exerts a force on a second, the second exerts an equal and opposite force on the first.",
+      "essential_facts": [
+        "Action–reaction forces act on different objects, so they do not cancel.",
+        "They are always the same type of force and equal in magnitude."
+      ],
+      "relationships": [],
+      "expected_points": [
+        { "id": "n3-equal-opposite", "text": "Forces come in equal and opposite pairs", "keywords": ["equal and opposite", "opposite reaction", "equal opposite"] },
+        { "id": "n3-different-objects", "text": "The pair acts on different objects", "keywords": ["different objects", "two different objects", "act on different", "on the other object"] },
+        { "id": "n3-no-cancel", "text": "So the pair forces don't cancel", "keywords": ["don't cancel", "do not cancel", "doesn't cancel", "not cancel"] }
+      ],
+      "socratic_questions": ["When you push against a wall, what is the wall doing to you?"],
+      "hints": ["Ask yourself which object each force in the pair is acting on."]
+    }
+  ],
+  "misconceptions": [
+    {
+      "id": "m-force-to-keep-moving",
+      "concept_id": "newton-first",
+      "statement": "A constant force is needed to keep an object moving.",
+      "correction": "No net force is needed for constant velocity; a force is only needed to change motion (e.g. to overcome friction).",
+      "indicators": ["need a force to keep moving", "needs a force to keep moving", "force to keep it moving", "stops because the force runs out", "force runs out"]
+    },
+    {
+      "id": "m-pairs-cancel",
+      "concept_id": "newton-third",
+      "statement": "Action–reaction forces cancel each other out.",
+      "correction": "They act on different objects, so they cannot cancel each other.",
+      "indicators": ["cancel each other out", "cancel out", "they cancel", "forces cancel"]
+    },
+    {
+      "id": "m-heavier-falls-faster",
+      "concept_id": "newton-second",
+      "statement": "Heavier objects fall faster.",
+      "correction": "Without air resistance all objects fall with the same acceleration; more weight is offset by more inertia.",
+      "indicators": ["heavier objects fall faster", "heavier things fall faster", "heavy objects fall faster"]
+    }
+  ],
+  "example_questions": [
+    "Why does a passenger lurch forward when a bus brakes?",
+    "Explain F = ma in your own words.",
+    "If action and reaction are equal, how does anything move?"
+  ]
+}

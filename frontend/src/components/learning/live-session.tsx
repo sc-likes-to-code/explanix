@@ -1,0 +1,518 @@
+"use client";
+
+/**
+ * Active learning interface.
+ *
+ * Data flow:
+ *  - initial snapshot via REST, then live events over the WebSocket
+ *  - learner speech: VAD start/stop → WS; final transcripts → REST /speech
+ *    (the REST response also carries the resulting events; the store
+ *    deduplicates them against the WebSocket copies)
+ *  - Explanix replies are spoken with TTS while the microphone is suspended
+ *
+ * The server owns the CAIE state machine and all timers. The client only
+ * interpolates countdowns between snapshots for display.
+ */
+
+import { AlertTriangle, ArrowLeft, Flag, Keyboard, Mic, MicOff, Pause, Play, Send, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import { ConsentCard } from "@/components/intervention/consent-card";
+import { ConceptProgressList } from "@/components/learning/concept-progress";
+import { StateHeadline, StatePill } from "@/components/learning/state-indicator";
+import { Transcript } from "@/components/learning/transcript";
+import { Button } from "@/components/ui/button";
+import { ErrorState, LoadingState } from "@/components/ui/feedback";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { VoiceOrb, Waveform } from "@/components/voice/voice-orb";
+import { useVoiceInput } from "@/hooks/use-voice-input";
+import { maxWaitSeconds } from "@/constants/learning";
+import { formatClock, formatSeconds } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { api, errorMessage } from "@/services/api-client";
+import { LearningSocket, type SocketStatus } from "@/services/learning-socket";
+import { BrowserTTS } from "@/services/voice/browser-tts";
+import { useSessionStore } from "@/stores/session-store";
+import type { ConsentSubmission, PresentationState, UserPreferences } from "@/types/api";
+
+const RECALL_STATES = new Set(["THINKING", "REQUESTING_CONSENT", "WAITING_AGAIN"]);
+
+function useNow(active: boolean, intervalMs = 500) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(t);
+  }, [active, intervalMs]);
+  return now;
+}
+
+export function LiveSession() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+
+  const store = useSessionStore();
+  const { session, state, messages, consent, misconceptions, aiSpeaking, lastError } = store;
+  const { reset, setSnapshot, receive, setAiSpeaking, clearError } = store;
+
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [prefs, setPrefs] = useState<UserPreferences | null>(null);
+  const [socketStatus, setSocketStatus] = useState<SocketStatus>("idle");
+  const [partial, setPartial] = useState("");
+  const [typing, setTyping] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [ttsOn, setTtsOn] = useState(true);
+  const [loadedAt, setLoadedAt] = useState<number | null>(null);
+
+  const socket = useRef<LearningSocket | null>(null);
+  const tts = useRef<BrowserTTS | null>(null);
+  const spokenIds = useRef<Set<string>>(new Set());
+
+  // ---- initial load --------------------------------------------------------------
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    tts.current = new BrowserTTS();
+    Promise.all([api.getSession(id), api.getPreferences()])
+      .then(([snapshot, preferences]) => {
+        if (cancelled) return;
+        // Messages already on screen at load time are never read aloud.
+        spokenIds.current = new Set(snapshot.messages.map((m) => m.id));
+        setSnapshot(snapshot);
+        setPrefs(preferences);
+        setTtsOn(preferences.voice.tts_enabled);
+        setLoadedAt(Date.now());
+      })
+      .catch((err: unknown) => !cancelled && setLoadError(err));
+    return () => {
+      cancelled = true;
+      tts.current?.cancel();
+      reset();
+    };
+  }, [id, attempt, setSnapshot, reset]);
+
+  // ---- realtime channel ----------------------------------------------------------
+  useEffect(() => {
+    if (!loadedAt) return;
+    const s = new LearningSocket(id, { onEvent: (e) => receive([e]), onStatus: setSocketStatus });
+    socket.current = s;
+    s.connect();
+    return () => {
+      s.close();
+      socket.current = null;
+    };
+  }, [id, loadedAt, receive]);
+
+  // Re-sync the authoritative snapshot when the state changes and periodically during a recall episode.
+  const inRecall = state ? RECALL_STATES.has(state) : false;
+  useEffect(() => {
+    if (!loadedAt || !state || state === "COMPLETED") return;
+    let cancelled = false;
+    const sync = () =>
+      api
+        .getSession(id)
+        .then((snap) => !cancelled && setSnapshot(snap))
+        .catch(() => undefined);
+    void sync();
+    if (!inRecall) return () => void (cancelled = true);
+    const t = setInterval(sync, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, [id, loadedAt, state, inRecall, setSnapshot]);
+
+  // ---- voice ---------------------------------------------------------------------
+  const language = prefs?.preferred_language ?? "en-US";
+  const submitText = useCallback(
+    async (text: string, confidence: number | null = null) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      setPartial("");
+      try {
+        const result = await api.submitSpeech(id, { text: trimmed, is_final: true, confidence, language });
+        receive(result.events);
+        setSnapshot(result.session);
+      } catch (err) {
+        toast.error("That didn't reach Explanix", { description: errorMessage(err) });
+      }
+    },
+    [id, language, receive, setSnapshot],
+  );
+
+  const voice = useVoiceInput(language, {
+    onSpeechStart: () => socket.current?.send({ type: "SPEECH_STARTED" }),
+    onSpeechEnd: () => socket.current?.send({ type: "SPEECH_ENDED" }),
+    onPartial: setPartial,
+    onFinal: (text, confidence) => void submitText(text, confidence),
+  });
+  const { suspend, stop: stopMic } = voice;
+
+  // Speak new assistant messages; keep the mic suspended while speaking so TTS isn't transcribed.
+  useEffect(() => {
+    const fresh = messages.filter((m) => m.role === "assistant" && !spokenIds.current.has(m.id));
+    if (!fresh.length) return;
+    fresh.forEach((m) => spokenIds.current.add(m.id));
+    if (!ttsOn || !tts.current?.isAvailable) return;
+    const text = fresh.map((m) => m.text).join(" ");
+    tts.current.speak(text, {
+      rate: prefs?.voice.speech_rate ?? 1,
+      voiceName: prefs?.voice.voice_name ?? undefined,
+      language: prefs?.preferred_language,
+      onStart: () => {
+        setAiSpeaking(true);
+        suspend(true);
+      },
+      onEnd: () => {
+        setAiSpeaking(false);
+        suspend(false);
+      },
+    });
+  }, [messages, ttsOn, prefs, setAiSpeaking, suspend]);
+
+  useEffect(() => {
+    if (state === "PAUSED" || state === "COMPLETED") {
+      tts.current?.cancel();
+      void stopMic();
+    }
+  }, [state, stopMic]);
+
+  useEffect(() => {
+    if (lastError) {
+      toast.error(lastError);
+      clearError();
+    }
+  }, [lastError, clearError]);
+
+  // ---- actions -------------------------------------------------------------------
+  async function run<T extends { session: Parameters<typeof setSnapshot>[0]; events: Parameters<typeof receive>[0] }>(fn: () => Promise<T>) {
+    setBusy(true);
+    try {
+      const result = await fn();
+      receive(result.events);
+      setSnapshot(result.session);
+      return result;
+    } catch (err) {
+      toast.error(errorMessage(err));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const sendConsent = (decision: ConsentSubmission["decision"]) => run(() => api.consent(id, { decision, source: "button" }));
+  const pause = () => run(() => api.pause(id));
+  const resume = () => run(() => api.resume(id));
+  async function finish() {
+    tts.current?.cancel();
+    await stopMic();
+    const result = await run(() => api.complete(id));
+    if (result) router.push(`/reports/${id}`);
+  }
+
+  function toggleTts() {
+    if (ttsOn) {
+      tts.current?.cancel();
+      setAiSpeaking(false);
+      suspend(false);
+    }
+    setTtsOn(!ttsOn);
+  }
+
+  // ---- derived display values -------------------------------------------------------
+  const now = useNow(Boolean(session && state !== "COMPLETED" && state !== "PAUSED"));
+  const syncedAt = store.recallSyncedAt;
+  const presentation: PresentationState | null = state ? (aiSpeaking ? "AI_SPEAKING" : state) : null;
+
+  const sessionElapsed = useMemo(() => {
+    if (!session) return 0;
+    if (state === "PAUSED" || state === "COMPLETED" || !loadedAt) return session.elapsed_seconds;
+    return session.elapsed_seconds + Math.max(0, (now - loadedAt) / 1000);
+  }, [session, state, now, loadedAt]);
+
+  const recallElapsed = useMemo(() => {
+    if (consent) return consent.elapsedAtRequest + Math.max(0, (now - consent.receivedAt) / 1000);
+    const recall = session?.recall;
+    if (!recall || !syncedAt) return null;
+    return recall.elapsed_seconds + (inRecall ? Math.max(0, (now - syncedAt) / 1000) : 0);
+  }, [consent, session?.recall, syncedAt, now, inRecall]);
+
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-lg px-6 py-24">
+        <ErrorState title="Couldn't open this session" message={errorMessage(loadError)}
+          onRetry={() => {
+            setLoadError(null);
+            setAttempt((a) => a + 1);
+          }}
+        />
+        <div className="mt-6 text-center">
+          <Button variant="ghost" asChild>
+            <Link href="/dashboard">Back to dashboard</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  if (!session || !presentation || !state) return <LoadingState label="Opening your session…" className="min-h-[70vh]" />;
+
+  const settings = session.settings;
+  const maxWait = settings.max_wait_seconds ?? maxWaitSeconds(settings.thinking_interval_seconds, settings.permission_request_limit);
+  const current = session.concepts.find((c) => c.is_current);
+  const paused = state === "PAUSED";
+  const completed = state === "COMPLETED";
+  const micBlocked = paused || completed;
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-paper">
+      {/* header */}
+      <header className="sticky top-0 z-20 border-b border-line bg-paper/90 backdrop-blur">
+        <div className="mx-auto flex max-w-[1400px] items-center gap-3 px-4 py-3 sm:px-6">
+          <Button variant="ghost" size="icon-sm" asChild>
+            <Link href="/dashboard" aria-label="Leave session (it stays saved)">
+              <ArrowLeft />
+            </Link>
+          </Button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-label">{session.topic_name}</p>
+            <p className="truncate text-caption text-ink-faint">
+              {session.subject} · {formatSeconds(settings.thinking_interval_seconds)} thinking · asks up to {settings.permission_request_limit}×
+            </p>
+          </div>
+          <ConnectionBadge status={socketStatus} />
+          <span className="tabular hidden rounded-full bg-paper-deep px-3 py-1 text-label sm:inline" aria-label="Session time">
+            {formatClock(sessionElapsed)}
+          </span>
+          {!completed &&
+            (paused ? (
+              <Button size="sm" onClick={resume} loading={busy}>
+                <Play /> Resume
+              </Button>
+            ) : (
+              <Button size="sm" variant="secondary" onClick={pause} disabled={busy}>
+                <Pause /> <span className="hidden sm:inline">Pause</span>
+              </Button>
+            ))}
+          <Button size="sm" variant="outline" onClick={finish} disabled={busy || completed}>
+            <Flag /> <span className="hidden sm:inline">End &amp; report</span>
+          </Button>
+        </div>
+      </header>
+
+      <main className="mx-auto grid w-full max-w-[1400px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
+        {/* voice column */}
+        <section aria-label="Voice" className="flex flex-col items-center lg:sticky lg:top-24 lg:self-start">
+          {current && (
+            <div className="mb-4 w-full rounded-2xl border border-line bg-surface px-5 py-4 text-center">
+              <p className="text-eyebrow text-chalk">Now explaining</p>
+              <p className="mt-1 font-display text-[1.45rem] leading-tight">{current.name}</p>
+            </div>
+          )}
+          <StatePill state={presentation} className="mb-2" />
+          <VoiceOrb
+            state={presentation}
+            bars={voice.bars}
+            micActive={voice.active && !voice.suspended}
+            speaking={voice.speaking}
+            disabled={micBlocked}
+            onToggle={() => (voice.active ? void voice.stop() : void voice.start())}
+            size={250}
+          />
+          <StateHeadline state={presentation} />
+
+          {inRecall && recallElapsed !== null && !consent && (
+            <RecallMeter elapsed={recallElapsed} interval={settings.thinking_interval_seconds} maxWait={maxWait} limit={settings.permission_request_limit} />
+          )}
+
+          <AnimatePresence>
+            {consent && state === "REQUESTING_CONSENT" && (
+              <ConsentCard
+                key={consent.episodeId + consent.attempt}
+                className="mt-4 w-full"
+                prompt={consent.prompt}
+                attempt={consent.attempt}
+                attemptLimit={consent.attemptLimit}
+                elapsedSeconds={recallElapsed ?? consent.elapsedAtRequest}
+                remainingSeconds={Math.max(0, consent.maxWaitSeconds - (recallElapsed ?? consent.elapsedAtRequest))}
+                maxWaitSeconds={consent.maxWaitSeconds}
+                spokenConsent={(prefs?.voice.spoken_consent_enabled ?? true) && voice.active}
+                busy={busy}
+                onYes={() => void sendConsent("yes")}
+                onNo={() => void sendConsent("no")}
+              />
+            )}
+          </AnimatePresence>
+
+          {paused && (
+            <div className="mt-4 w-full rounded-2xl bg-paper-deep p-5 text-center">
+              <p className="text-body text-ink-soft">Session paused. Timers are stopped and nothing is being listened to.</p>
+              <Button className="mt-3" onClick={resume} loading={busy}>
+                <Play /> Resume session
+              </Button>
+            </div>
+          )}
+
+          <div className="mt-5 flex w-full flex-col items-center gap-3">
+            {!micBlocked && (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button variant={voice.active ? "secondary" : "primary"} onClick={() => (voice.active ? void voice.stop() : void voice.start())}>
+                  {voice.active ? <MicOff /> : <Mic />} {voice.active ? "Stop microphone" : "Start speaking"}
+                </Button>
+                <Button variant="ghost" onClick={() => setTyping((v) => !v)} aria-pressed={typing}>
+                  <Keyboard /> Type instead
+                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="ghost" size="icon" onClick={toggleTts} aria-label={ttsOn ? "Mute Explanix's voice" : "Unmute Explanix's voice"}>
+                      {ttsOn ? <Volume2 /> : <VolumeX />}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{ttsOn ? "Explanix speaks replies" : "Replies are text only"}</TooltipContent>
+                </Tooltip>
+              </div>
+            )}
+            {voice.active && <Waveform bars={voice.bars} tone={presentation === "AI_SPEAKING" ? "sky" : "chalk"} className="h-8 w-56" />}
+            {voice.error && (
+              <p role="alert" className="flex items-center gap-1.5 text-caption text-coral">
+                <AlertTriangle className="size-3.5" aria-hidden /> {voice.error}
+              </p>
+            )}
+            {voice.active && !voice.sttAvailable && (
+              <p className="max-w-sm text-center text-caption text-ink-faint">
+                This browser can detect your voice but can&apos;t transcribe it. Thinking-time detection still works — type your explanation below.
+              </p>
+            )}
+            {voice.active && voice.sttAvailable && voice.sttProcessesRemotely && (
+              <p className="max-w-sm text-center text-caption text-ink-faint">Transcription uses your browser&apos;s speech service, which may process audio on its servers. Explanix never stores audio.</p>
+            )}
+            <AnimatePresence>
+              {(typing || (voice.active && !voice.sttAvailable)) && !micBlocked && (
+                <motion.form
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="w-full overflow-hidden"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const text = draft;
+                    setDraft("");
+                    void submitText(text);
+                  }}
+                >
+                  <label htmlFor="typed-explanation" className="sr-only">
+                    Type your explanation
+                  </label>
+                  <div className="flex items-end gap-2 rounded-2xl border border-line bg-surface p-2 focus-within:border-chalk">
+                    <textarea
+                      id="typed-explanation"
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          e.currentTarget.form?.requestSubmit();
+                        }
+                      }}
+                      maxLength={4000}
+                      rows={2}
+                      placeholder="Explain it in your own words… (Enter to send)"
+                      className="min-h-12 flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-ink-faint"
+                    />
+                    <Button type="submit" size="icon" disabled={!draft.trim()} aria-label="Send">
+                      <Send />
+                    </Button>
+                  </div>
+                </motion.form>
+              )}
+            </AnimatePresence>
+          </div>
+        </section>
+
+        {/* transcript column */}
+        <section aria-label="Transcript" className="ruled min-h-[50vh] rounded-3xl border border-line bg-surface p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-h3">Conversation</h2>
+            <span className="text-caption text-ink-faint">{messages.filter((m) => m.role === "student").length} of your turns</span>
+          </div>
+          <Transcript messages={messages} partial={partial || store.partialTranscript} />
+        </section>
+
+        {/* progress column */}
+        <aside aria-label="Progress" className="space-y-5 lg:sticky lg:top-24 lg:self-start">
+          <div className="rounded-3xl border border-line bg-surface p-5">
+            <h2 className="mb-4 text-h3">Concepts</h2>
+            <ConceptProgressList concepts={session.concepts} />
+          </div>
+          {misconceptions.length > 0 && (
+            <div className="rounded-3xl border border-coral/30 bg-coral-soft/40 p-5">
+              <h2 className="text-h3">Worth a second look</h2>
+              <ul className="mt-3 space-y-3">
+                {misconceptions.map((m) => (
+                  <li key={m.id} className="text-body">
+                    <p className="text-ink-soft line-through decoration-coral/60">{m.statement}</p>
+                    <p className="mt-1 text-ink">{m.correction}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="rounded-3xl bg-paper-deep/70 p-5 text-caption text-ink-soft">
+            <p className="text-label text-ink">How help works here</p>
+            <p className="mt-1.5">
+              Explanix never jumps in. After {formatSeconds(settings.thinking_interval_seconds)} of quiet it asks first — at most {settings.permission_request_limit}× per pause (T
+              <sub>max</sub> {formatSeconds(maxWait)}). Silence counts as “not yet”. Say “help me” any time.
+            </p>
+          </div>
+          {completed && (
+            <Button className="w-full" size="lg" asChild>
+              <Link href={`/reports/${id}`}>View your report</Link>
+            </Button>
+          )}
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+function ConnectionBadge({ status }: { status: SocketStatus }) {
+  const live = status === "open";
+  const label =
+    status === "open" ? "Live" : status === "reconnecting" ? "Reconnecting…" : status === "rejected" ? "Not authorized" : status === "connecting" ? "Connecting…" : "Offline";
+  return (
+    <span
+      className={cn(
+        "hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-caption md:inline-flex",
+        live ? "bg-chalk-soft/60 text-chalk-deep" : "bg-coral-soft/60 text-coral",
+      )}
+      role="status"
+    >
+      {live ? <Wifi className="size-3.5" aria-hidden /> : <WifiOff className="size-3.5" aria-hidden />} {label}
+    </span>
+  );
+}
+
+/** Thinking-time meter: shows where the learner is between checkpoints. */
+function RecallMeter({ elapsed, interval, maxWait, limit }: { elapsed: number; interval: number; maxWait: number; limit: number }) {
+  const progress = Math.min(1, elapsed / maxWait);
+  const nextAsk = Math.ceil(elapsed / interval) * interval;
+  const untilNext = nextAsk <= limit * interval ? Math.max(0, nextAsk - elapsed) : null;
+  return (
+    <div className="mt-2 w-full max-w-sm" aria-label="Thinking time">
+      <div className="relative h-1.5 rounded-full bg-line">
+        <div className="absolute inset-y-0 left-0 rounded-full bg-marker transition-[width] duration-500 ease-linear" style={{ width: `${progress * 100}%` }} />
+        {Array.from({ length: limit }, (_, i) => (
+          <span key={i} className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-paper bg-ink-faint" style={{ left: `${(((i + 1) * interval) / maxWait) * 100}%` }} />
+        ))}
+      </div>
+      <p className="mt-2 text-center text-caption text-ink-faint tabular">
+        {formatSeconds(elapsed)} thinking
+        {untilNext !== null && untilNext > 0 ? ` · Explanix will ask in ${formatSeconds(untilNext)}` : ""}
+      </p>
+    </div>
+  );
+}

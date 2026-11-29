@@ -1,0 +1,84 @@
+{
+  "id": "cs-binary-search",
+  "subject": "Computer Science",
+  "name": "Binary Search",
+  "description": "Finding a value in a sorted list by repeatedly halving the search space.",
+  "difficulty": "intermediate",
+  "estimated_minutes": 12,
+  "accent": "ink",
+  "concepts": [
+    {
+      "id": "bs-precondition",
+      "name": "Sorted precondition",
+      "definition": "Binary search only works on data that is sorted (or otherwise ordered).",
+      "essential_facts": [
+        "The ordering lets one comparison rule out half of the remaining elements.",
+        "On unsorted data you must use linear search or sort first."
+      ],
+      "relationships": [{ "target_concept_id": "bs-halving", "relation": "enables" }],
+      "expected_points": [
+        { "id": "b-sorted", "text": "The list must be sorted", "keywords": ["sorted", "in order", "ordered"] },
+        { "id": "b-why-sorted", "text": "Sorting lets us discard half after a comparison", "keywords": ["rule out", "discard", "eliminate", "throw away", "ignore half", "get rid of half"] }
+      ],
+      "socratic_questions": ["What would go wrong if you tried this on a shuffled list?"],
+      "hints": ["The trick relies on knowing that everything to the left is smaller."]
+    },
+    {
+      "id": "bs-halving",
+      "name": "Halving the search space",
+      "definition": "Compare the target with the middle element; if not equal, continue in the half where the target must lie.",
+      "essential_facts": [
+        "Keep low and high bounds; mid = (low + high) // 2.",
+        "If target < middle, search the left half; if greater, the right half.",
+        "Stop when found or when low > high (not present)."
+      ],
+      "relationships": [{ "target_concept_id": "bs-complexity", "relation": "determines" }],
+      "expected_points": [
+        { "id": "h-middle", "text": "Look at the middle element", "keywords": ["middle", "midpoint", "mid"] },
+        { "id": "h-compare", "text": "Compare it with the target and go left or right", "keywords": ["left half", "right half", "smaller", "bigger", "greater", "less than", "compare"] },
+        { "id": "h-repeat", "text": "Repeat on the remaining half", "keywords": ["repeat", "again", "keep halving", "halving", "half each time", "cut in half", "split in half"] },
+        { "id": "h-stop", "text": "Stop when found or the range is empty", "keywords": ["found", "empty", "low is greater than high", "low > high", "not in the list", "not present"] }
+      ],
+      "socratic_questions": ["After you look at the middle element and it's too small, which elements can you ignore from now on?"],
+      "hints": ["Each step, you look at one specific position in the remaining range — which one gives you the most information?"]
+    },
+    {
+      "id": "bs-complexity",
+      "name": "Time complexity",
+      "definition": "Binary search runs in O(log n) time because each step halves the remaining elements.",
+      "essential_facts": [
+        "A list of about a million items needs at most about 20 comparisons.",
+        "Linear search is O(n) by comparison."
+      ],
+      "relationships": [],
+      "expected_points": [
+        { "id": "x-logn", "text": "It is O(log n)", "keywords": ["log n", "logarithmic", "o log n", "log of n", "log base 2"] },
+        { "id": "x-why", "text": "Because the problem halves each step", "keywords": ["halves each", "half each", "halving", "divides by two", "cut in half"] },
+        { "id": "x-vs-linear", "text": "Compared to linear search O(n)", "keywords": ["linear search", "o n", "o of n"] }
+      ],
+      "socratic_questions": ["If you double the size of the list, how many extra steps does binary search need?"],
+      "hints": ["Count how many times you can halve n before only one element is left."]
+    }
+  ],
+  "misconceptions": [
+    {
+      "id": "m-works-unsorted",
+      "concept_id": "bs-precondition",
+      "statement": "Binary search works on any list.",
+      "correction": "It requires sorted input; otherwise discarding half the list may throw away the target.",
+      "indicators": ["works on any list", "doesn't need to be sorted", "does not need to be sorted", "any order", "unsorted is fine"]
+    },
+    {
+      "id": "m-log-is-half",
+      "concept_id": "bs-complexity",
+      "statement": "Binary search takes n/2 steps.",
+      "correction": "It takes about log2(n) steps; n/2 would still be linear time.",
+      "indicators": ["n over 2", "n divided by 2", "half of n steps", "n/2 steps", "n 2 steps"]
+    }
+  ],
+  "example_questions": [
+    "Explain how binary search finds a number in a sorted list.",
+    "Why must the list be sorted?",
+    "Why is binary search O(log n)?"
+  ]
+}

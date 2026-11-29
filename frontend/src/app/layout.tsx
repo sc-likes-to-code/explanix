@@ -1,0 +1,45 @@
+import type { Metadata, Viewport } from "next";
+import { Fraunces, Instrument_Sans, JetBrains_Mono } from "next/font/google";
+
+import { Providers } from "@/components/layout/providers";
+
+import "./globals.css";
+
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
+  subsets: ["latin"],
+  axes: ["opsz", "SOFT"],
+  display: "swap",
+});
+
+const instrument = Instrument_Sans({
+  variable: "--font-instrument",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const jetbrains = JetBrains_Mono({
+  variable: "--font-jetbrains",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: { default: "Explanix — Learn by Teaching", template: "%s · Explanix" },
+  description:
+    "A voice-first learning companion. Explain concepts in your own words; Explanix listens, finds the gaps, and only helps when you ask.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#f6f3ec",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="en" className={`${fraunces.variable} ${instrument.variable} ${jetbrains.variable} h-full`}>
+      <body className="min-h-full">
+        <Providers>{children}</Providers>
+      </body>
+    </html>
+  );
+}

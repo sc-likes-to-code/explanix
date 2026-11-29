@@ -1,0 +1,269 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * EXPLANIX DESIGN SYSTEM — tokens
+ * See docs/design-system.md for rationale and usage.
+ *
+ * Identity: "the margin of a good notebook". Warm paper, ink, a deep
+ * chalkboard green as the primary, and a highlighter amber used sparingly
+ * for the moments that matter (a recall, a question, an insight).
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Neutrals */
+  --paper: #f6f3ec;
+  --paper-deep: #efeae0;
+  --surface: #ffffff;
+  --ink: #15191e;
+  --ink-soft: #4a5260;
+  --ink-faint: #8a909b;
+  --line: #e3ddd1;
+  --line-strong: #cfc7b8;
+
+  /* Brand */
+  --chalk: #1f5c4a; /* primary — deep chalkboard green */
+  --chalk-deep: #164536;
+  --chalk-soft: #e3efe9;
+  --marker: #f3b63f; /* highlighter amber — accent */
+  --marker-soft: #fcefd2;
+  --coral: #d0553a; /* misconceptions / destructive */
+  --coral-soft: #fbe6df;
+  --sky: #2f6fb0; /* the AI's voice */
+  --sky-soft: #e2ecf7;
+  --slate: #6b7280;
+
+  /* Subject accents */
+  --subject-leaf: #3e8e5e;
+  --subject-ember: #c9632b;
+  --subject-ink: #34508f;
+
+  /* shadcn semantic mapping */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--chalk);
+  --primary-foreground: #f8f6f0;
+  --secondary: var(--paper-deep);
+  --secondary-foreground: var(--ink);
+  --muted: var(--paper-deep);
+  --muted-foreground: var(--ink-soft);
+  --accent: var(--marker-soft);
+  --accent-foreground: var(--ink);
+  --destructive: var(--coral);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--chalk);
+  --radius: 0.875rem;
+
+  /* Elevation — warm, low, never glossy */
+  --shadow-xs: 0 1px 0 rgb(21 25 30 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(21 25 30 / 0.05), 0 1px 0 rgb(21 25 30 / 0.03);
+  --shadow-md: 0 8px 24px -12px rgb(21 25 30 / 0.18), 0 2px 4px rgb(21 25 30 / 0.04);
+  --shadow-lg: 0 24px 60px -28px rgb(21 25 30 / 0.35), 0 4px 10px rgb(21 25 30 / 0.05);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 420ms;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-chalk: var(--chalk);
+  --color-chalk-deep: var(--chalk-deep);
+  --color-chalk-soft: var(--chalk-soft);
+  --color-marker: var(--marker);
+  --color-marker-soft: var(--marker-soft);
+  --color-coral: var(--coral);
+  --color-coral-soft: var(--coral-soft);
+  --color-sky: var(--sky);
+  --color-sky-soft: var(--sky-soft);
+  --color-slate: var(--slate);
+  --color-subject-leaf: var(--subject-leaf);
+  --color-subject-ember: var(--subject-ember);
+  --color-subject-ink: var(--subject-ink);
+
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-heading: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.85);
+  --radius-3xl: calc(var(--radius) * 2.4);
+
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+
+  --ease-out-soft: var(--ease-out);
+}
+
+/* ---------------------------------------------------------------------------
+ * Typography scale
+ * Fraunces (display, optical sizing) + Instrument Sans (UI) + JetBrains Mono (numbers)
+ * ------------------------------------------------------------------------- */
+@utility text-display {
+  font-family: var(--font-display);
+  font-size: clamp(2.75rem, 1.6rem + 4.6vw, 5.75rem);
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  font-weight: 420;
+  font-variation-settings: "opsz" 144, "SOFT" 50;
+}
+@utility text-h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 1.5rem + 1.8vw, 3rem);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  font-weight: 450;
+  font-variation-settings: "opsz" 96;
+}
+@utility text-h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.25rem + 0.9vw, 2.125rem);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  font-weight: 480;
+  font-variation-settings: "opsz" 60;
+}
+@utility text-h3 {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+@utility text-body-lg {
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+@utility text-body {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+@utility text-label {
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+@utility text-eyebrow {
+  font-size: 0.75rem;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+@utility text-caption {
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+@utility tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Highlighter stroke behind a phrase — the signature mark of the brand. */
+@utility marker {
+  background-image: linear-gradient(
+    104deg,
+    transparent 0.4em,
+    color-mix(in oklab, var(--marker) 70%, transparent) 0.5em,
+    color-mix(in oklab, var(--marker) 55%, transparent) 92%,
+    transparent 100%
+  );
+  background-size: 100% 0.42em;
+  background-repeat: no-repeat;
+  background-position: 0 88%;
+  padding-inline: 0.06em;
+  box-decoration-break: clone;
+}
+
+/* Notebook ruling, used on hero and session canvases. */
+@utility ruled {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 31px,
+    color-mix(in oklab, var(--line) 70%, transparent) 31px,
+    color-mix(in oklab, var(--line) 70%, transparent) 32px
+  );
+}
+
+@utility paper-grain {
+  background-image: radial-gradient(color-mix(in oklab, var(--ink) 5%, transparent) 0.6px, transparent 0.6px);
+  background-size: 4px 4px;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground text-body;
+  }
+  ::selection {
+    background: var(--marker-soft);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--chalk);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
