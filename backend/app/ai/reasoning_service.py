@@ -57,11 +57,14 @@ class ReasoningService:
     async def analyze_explanation(
         self, topic: TopicDetail, context: ConversationContext, focus_concept_id: str | None
     ) -> ExplanationAnalysis:
+        previous_hints = "; ".join(context.delivered_hints) if context.delivered_hints else "none"
         return await self._call(
             EXPLANATION_ANALYSIS,
             ExplanationAnalysis,
+            language=context.language,
             reference=topic_reference(topic),
             focus=focus_concept_id or "none",
+            previous_hints=previous_hints,
             transcript=context.render(),
         )
 
@@ -73,22 +76,26 @@ class ReasoningService:
     async def generate_scaffold(
         self, concept: Concept, level: AssistanceLevel, missing_point: str, context: ConversationContext
     ) -> ScaffoldMessage:
-        """Socratic question, hint or explanation, depending on ``level``."""
+        """Recall clue, contextual hint, direct answer, or explanation, depending on ``level``."""
+        previous_hints = "; ".join(context.delivered_hints) if context.delivered_hints else "none"
         return await self._call(
             SCAFFOLD,
             ScaffoldMessage,
+            language=context.language,
             concept_name=concept.name,
             level=str(level.value),
             level_instruction=LEVEL_INSTRUCTIONS[level],
             missing_point=missing_point,
+            previous_hints=previous_hints,
             concept_reference=concept_reference(concept),
             transcript=context.render(),
         )
 
-    async def evaluate_teach_back(self, concept: Concept, teach_back: str) -> TeachBackEvaluation:
+    async def evaluate_teach_back(self, concept: Concept, teach_back: str, *, language: str = "en-US") -> TeachBackEvaluation:
         return await self._call(
             TEACH_BACK,
             TeachBackEvaluation,
+            language=language,
             concept_name=concept.name,
             concept_reference=concept_reference(concept),
             transcript=teach_back,

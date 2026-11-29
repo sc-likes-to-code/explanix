@@ -1,7 +1,7 @@
 """Conversation context manager.
 
-Keeps a bounded, ordered window of the conversation for prompting, so prompt
-size stays predictable regardless of session length.
+Keeps a bounded, ordered window of the conversation for prompting, scoped
+strictly to one session and user so context is never mixed across sessions.
 """
 
 from __future__ import annotations
@@ -19,13 +19,32 @@ class ContextMessage:
 
 
 class ConversationContext:
-    def __init__(self, max_messages: int = 40, max_chars: int = 6000) -> None:
+    def __init__(
+        self,
+        max_messages: int = 40,
+        max_chars: int = 6000,
+        *,
+        session_id: str | None = None,
+        user_id: str | None = None,
+        language: str = "en-US",
+    ) -> None:
         self._messages: deque[ContextMessage] = deque(maxlen=max_messages)
         self.max_chars = max_chars
+        self.session_id = session_id
+        self.user_id = user_id
+        self.language = language
+        self.delivered_hints: list[str] = []
 
     def add(self, role: MessageRole, text: str) -> None:
         if text.strip():
             self._messages.append(ContextMessage(role, text.strip()))
+
+    def record_hint(self, hint: str) -> None:
+        cleaned = hint.strip()
+        if cleaned and cleaned not in self.delivered_hints:
+            self.delivered_hints.append(cleaned)
+            if len(self.delivered_hints) > 12:
+                self.delivered_hints.pop(0)
 
     def student_text(self) -> str:
         return " ".join(m.text for m in self._messages if m.role == MessageRole.STUDENT)

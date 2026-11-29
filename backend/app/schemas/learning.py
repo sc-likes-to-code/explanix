@@ -67,18 +67,37 @@ class ConceptEvaluation(BaseModel):
     missing_point_ids: list[str] = Field(default_factory=list)
     correctness: float = Field(ge=0, le=1)
     completeness: float = Field(ge=0, le=1)
+    clarity_score: float = Field(default=1.0, ge=0, le=1)
+    relationship_score: float = Field(default=1.0, ge=0, le=1)
+    terminology_score: float = Field(default=1.0, ge=0, le=1)
 
 
 class DetectedMisconception(BaseModel):
     misconception_id: str
     concept_id: str
     evidence: str
+    incorrect_claim: str = ""
+    underlying_error: str = ""
+    correct_understanding: str = ""
+    why_incorrect: str = ""
+    suggested_remediation: str = ""
+    confidence: float = Field(default=0.8, ge=0, le=1)
+    severity: str = "medium"
 
 
 class ExplanationEvaluation(BaseModel):
     source: str = Field(description="'gemini' or 'heuristic'")
+    overall_status: str = "incomplete"
     concepts: list[ConceptEvaluation]
     misconceptions: list[DetectedMisconception] = Field(default_factory=list)
+    correct_claims: list[str] = Field(default_factory=list)
+    incorrect_claims: list[str] = Field(default_factory=list)
+    missing_concepts: list[str] = Field(default_factory=list)
+    evidence: list[str] = Field(default_factory=list)
+    confidence: float = Field(default=0.8, ge=0, le=1)
+    suggested_socratic_question: str | None = None
+    suggested_intervention_type: str = "continue_listening"
+    recommended_next_action: str | None = None
     feedback: str | None = None
 
 

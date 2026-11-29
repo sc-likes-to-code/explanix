@@ -124,6 +124,25 @@ class ReportService:
                 else None
             ),
             generated_at=now,
+            extra={
+                "learning_metrics": {
+                    "independent_recall": counts.get(ConceptOutcome.INDEPENDENT, 0),
+                    "self_corrected": counts.get(ConceptOutcome.SELF_CORRECTED, 0),
+                    "hint_assisted": counts.get(ConceptOutcome.HINT_ASSISTED, 0),
+                    "direct_answer_assisted": sum(
+                        1 for c in concept_reports if AssistanceLevel.PARTIAL_EXPLANATION in c.assistance_levels
+                    ),
+                    "explanation_assisted": counts.get(ConceptOutcome.EXPLANATION_ASSISTED, 0),
+                    "needs_revision": counts.get(ConceptOutcome.NEEDS_REVISION, 0),
+                    "misconceptions_resolved_independently": sum(
+                        1 for m in misconceptions if m.resolved_at is not None and not m.resolved_with_assistance
+                    ),
+                    "misconceptions_resolved_with_assistance": sum(
+                        1 for m in misconceptions if m.resolved_at is not None and m.resolved_with_assistance
+                    ),
+                    "misconceptions_open": sum(1 for m in misconceptions if m.resolved_at is None),
+                }
+            },
         )
 
         # Mastery is recorded once per completed session (idempotent on repeat reads).

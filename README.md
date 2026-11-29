@@ -22,7 +22,7 @@ T_max = T_interval × (N + 1)        e.g. 45 s × (2 + 1) = 135 s
 |---|---|
 | Frontend | Next.js 16 (App Router, Cache Components), React 19, TypeScript (strict), Tailwind CSS v4, shadcn/ui (Radix), Motion (Framer Motion), Lucide, Zustand |
 | Backend | FastAPI, Pydantic v2, pydantic-settings, Uvicorn, httpx, PyJWT |
-| AI | Google Gemini via `google-genai` (structured JSON output). Runs on the backend only. |
+| AI | Google Gemini via `google-genai` (knowledge-grounded evaluation, misconception intelligence, 5-level scaffolding, teach-back grading, with deterministic fallbacks). Runs on the backend only. |
 | Data / auth | Supabase Postgres + Auth, with SQL migrations and row-level security on every table |
 | Realtime | WebSocket `/ws/learning/{session_id}` carrying typed events |
 | Voice | `AdaptiveSpeechVAD`, ElevenLabs TTS streaming + Scribe Realtime STT (with `WebSpeechSTT` & `speechSynthesis` fallbacks), all behind provider interfaces |

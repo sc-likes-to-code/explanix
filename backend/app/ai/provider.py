@@ -41,12 +41,20 @@ class GeminiProvider:
 
     name = "gemini"
 
-    def __init__(self, api_key: str, model: str, timeout_seconds: float = 20.0) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        timeout_seconds: float = 20.0,
+        *,
+        max_retries: int = 1,
+    ) -> None:
         from google import genai  # imported lazily so tests never need the SDK configured
 
         self._client = genai.Client(api_key=api_key)
         self.model = model
         self._timeout = timeout_seconds
+        self._max_retries = max(0, max_retries)
 
     async def generate_structured(self, *, system: str, prompt: str, schema: type[T]) -> T:
         from google.genai import errors, types
@@ -57,32 +65,47 @@ class GeminiProvider:
             response_schema=schema,
             temperature=0.2,
         )
-        try:
-            response = await asyncio.wait_for(
-                self._client.aio.models.generate_content(model=self.model, contents=prompt, config=config),
-                timeout=self._timeout,
-            )
-        except TimeoutError as exc:
-            raise AIProviderError("Gemini request timed out") from exc
-        except errors.APIError as exc:
-            # Includes 429 (rate limited) and 5xx. No retry here on purpose: this runs
-            # inside a live conversation, so the deterministic fallback is better than
-            # making the learner wait through backoff.
-            logger.warning("gemini_api_error", extra={"code": getattr(exc, "code", None)})
-            raise AIProviderError(f"Gemini API error ({getattr(exc, 'code', 'unknown')})") from exc
-        except Exception as exc:  # network, auth-library, SDK or unexpected client errors
-            # Every provider failure must surface as AIProviderError, or callers'
-            # fallbacks are bypassed and the learner's request fails outright.
-            logger.warning("gemini_client_error", extra={"error": type(exc).__name__})
-            raise AIProviderError(f"Gemini request failed ({type(exc).__name__})") from exc
+        attempts = self._max_retries + 1
+        last_exc: AIProviderError | None = None
+        for attempt in range(attempts):
+            try:
+                response = await asyncio.wait_for(
+                    self._client.aio.models.generate_content(model=self.model, contents=prompt, config=config),
+                    timeout=self._timeout,
+                )
+            except TimeoutError as exc:
+                last_exc = AIProviderError("Gemini request timed out")
+                if attempt + 1 < attempts:
+                    await asyncio.sleep(0.2 * (attempt + 1))
+                    continue
+                raise last_exc from exc
+            except errors.APIError as exc:
+                code = getattr(exc, "code", None)
+                logger.warning("gemini_api_error", extra={"code": code, "attempt": attempt + 1})
+                retryable = code == 429 or (isinstance(code, int) and code >= 500)
+                last_exc = AIProviderError(f"Gemini API error ({code or 'unknown'})")
+                if retryable and attempt + 1 < attempts:
+                    await asyncio.sleep(0.25 * (attempt + 1))
+                    continue
+                raise last_exc from exc
+            except Exception as exc:  # network, auth-library, SDK or unexpected client errors
+                logger.warning("gemini_client_error", extra={"error": type(exc).__name__, "attempt": attempt + 1})
+                last_exc = AIProviderError(f"Gemini request failed ({type(exc).__name__})")
+                if isinstance(exc, (ConnectionError, OSError)) and attempt + 1 < attempts:
+                    await asyncio.sleep(0.2 * (attempt + 1))
+                    continue
+                raise last_exc from exc
 
-        parsed = getattr(response, "parsed", None)
-        if isinstance(parsed, schema):
-            return parsed
-        try:
-            return parse_structured(getattr(response, "text", None) or "", schema)
-        except (ValueError, ValidationError) as exc:
-            raise AIProviderError("Gemini returned output that does not match the schema") from exc
+            parsed = getattr(response, "parsed", None)
+            if isinstance(parsed, schema):
+                return parsed
+            try:
+                return parse_structured(getattr(response, "text", None) or "", schema)
+            except (ValueError, ValidationError) as exc:
+                raise AIProviderError("Gemini returned output that does not match the schema") from exc
+
+        assert last_exc is not None
+        raise last_exc
 
 
 class MockProvider:
