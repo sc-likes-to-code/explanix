@@ -293,9 +293,12 @@ class SessionOrchestrator:
                 await self._commit(runtime, fx, persist=False)
                 return SpeechResult(session=await self.view(runtime), events=fx.events)
 
+            if speech.language:
+                runtime.context.language = speech.language
+            was_teach_back = runtime.intervention.state == InterventionState.TEACH_BACK
             await self._record_student(runtime, text, fx, message_id=segment.id)
             fx.extend(runtime.intervention.transcript(text, now))
-            evaluation = await self._evaluate(runtime, fx)
+            evaluation = await self._evaluate(runtime, fx, teach_back_text=text if was_teach_back else None)
             await self._apply_effects(runtime, fx)
             await self._commit(runtime, fx)
             return SpeechResult(session=await self.view(runtime), events=fx.events, evaluation=evaluation)
@@ -438,9 +441,45 @@ class SessionOrchestrator:
             )
         )
 
-    async def _evaluate(self, runtime: SessionRuntime, fx: Effects) -> ExplanationEvaluation:
+    async def _evaluate_teach_back(self, runtime: SessionRuntime, teach_back_text: str) -> dict[str, object] | None:
+        concept_id = runtime.record.current_concept_id
+        concept = next((c for c in runtime.topic.concepts if c.id == concept_id), None)
+        if concept is None:
+            return None
+        state = runtime.concepts[concept.id]
+        state.teach_back_attempts += 1
+        reasoning = getattr(self.scaffolding, "reasoning", None)
+        if reasoning is not None and reasoning.available:
+            try:
+                tb = await reasoning.evaluate_teach_back(concept, teach_back_text, language=runtime.context.language)
+                state.teach_back_passed = bool(tb.understood and tb.genuine_understanding)
+                return tb.model_dump(mode="json")
+            except Exception as exc:
+                logger.info("teach_back_fallback", extra={"reason": str(exc)})
+        # Deterministic fallback: check coverage and absence of open misconceptions
+        heuristic = self.evaluation.fallback.evaluate_text(runtime.topic, teach_back_text, teach_back_text)
+        c_eval = next((c for c in heuristic.concepts if c.concept_id == concept.id), None)
+        understood = bool(c_eval and c_eval.completeness >= 0.5 and not heuristic.misconceptions)
+        state.teach_back_passed = understood
+        return {
+            "understood": understood,
+            "genuine_understanding": understood,
+            "correctness": c_eval.correctness if c_eval else 0.0,
+            "completeness": c_eval.completeness if c_eval else 0.0,
+            "needs_further_assistance": not understood,
+            "feedback": (
+                "Good teach-back — you captured the key idea in your own words."
+                if understood
+                else "You're getting closer; feel free to keep explaining or ask for another hint."
+            ),
+        }
+
+    async def _evaluate(
+        self, runtime: SessionRuntime, fx: Effects, *, teach_back_text: str | None = None
+    ) -> ExplanationEvaluation:
         now = self.clock()
         evaluation = await self.evaluation.evaluate(runtime.topic, runtime.context, runtime.record.current_concept_id)
+        teach_back_result = await self._evaluate_teach_back(runtime, teach_back_text) if teach_back_text else None
         definitions = {m.id: m for m in runtime.topic.misconceptions}
         present = {m.misconception_id for m in evaluation.misconceptions}
 
@@ -508,7 +547,10 @@ class SessionOrchestrator:
                 fx.events.append(
                     make_event(runtime.record.id, SessionEventType.CONCEPT_ADVANCED, {"previous": previous, "current": current})
                 )
-        fx.events.append(make_event(runtime.record.id, SessionEventType.EVALUATION_UPDATED, evaluation.model_dump(mode="json")))
+        eval_payload = evaluation.model_dump(mode="json")
+        if teach_back_result is not None:
+            eval_payload["teach_back"] = teach_back_result
+        fx.events.append(make_event(runtime.record.id, SessionEventType.EVALUATION_UPDATED, eval_payload))
         return evaluation
 
     async def _apply_effects(self, runtime: SessionRuntime, fx: Effects) -> None:

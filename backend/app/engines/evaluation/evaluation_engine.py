@@ -38,19 +38,35 @@ class HeuristicEvaluator:
     def __init__(self, detector: MisconceptionDetector | None = None) -> None:
         self.detector = detector or MisconceptionDetector()
 
-    def evaluate_text(self, topic: TopicDetail, text: str, latest: str | None = None) -> ExplanationEvaluation:
+    def evaluate_text(
+        self,
+        topic: TopicDetail,
+        text: str,
+        latest: str | None = None,
+        *,
+        focus_concept_id: str | None = None,
+        delivered_hints: list[str] | None = None,
+    ) -> ExplanationEvaluation:
         """Coverage accumulates over ``text`` (everything said so far); misconceptions
         are judged on ``latest`` only, so a corrected misconception stops counting."""
         norm = normalize_text(text)
         misconceptions = self.detector.detect(topic, latest if latest is not None else text)
         penalised = {m.concept_id for m in misconceptions}
         concepts: list[ConceptEvaluation] = []
+        correct_claims: list[str] = []
+        missing_concepts: list[str] = []
+
         for concept in topic.concepts:
             covered, missing = [], []
             for point in concept.expected_points:
                 hits = count_matches(norm, point.keywords)
-                (covered if len(hits) >= point.min_matches else missing).append(point.id)
+                if len(hits) >= point.min_matches:
+                    covered.append(point.id)
+                    correct_claims.append(point.text)
+                else:
+                    missing.append(point.id)
             if not covered and concept.id not in penalised:
+                missing_concepts.append(concept.id)
                 continue  # concept not addressed
             completeness = len(covered) / len(concept.expected_points)
             correctness = 1.0 - (MISCONCEPTION_CORRECTNESS_PENALTY if concept.id in penalised else 0.0)
@@ -63,12 +79,55 @@ class HeuristicEvaluator:
                     completeness=round(completeness, 2),
                 )
             )
-        return ExplanationEvaluation(source="heuristic", concepts=concepts, misconceptions=misconceptions)
+
+        incorrect_claims = [m.incorrect_claim or m.evidence for m in misconceptions]
+        if misconceptions:
+            overall_status = "incorrect"
+            confidence = 0.75
+        elif not concepts:
+            overall_status = "uncertain"
+            confidence = 0.35
+        elif all(c.completeness >= 0.7 and c.correctness >= 0.7 for c in concepts) and not missing_concepts:
+            overall_status = "correct"
+            confidence = 0.85
+        else:
+            overall_status = "incomplete"
+            confidence = 0.7
+
+        focus_concept = next((c for c in topic.concepts if c.id == focus_concept_id), topic.concepts[0])
+        used = set(delivered_hints or [])
+        socratic = next((q for q in focus_concept.socratic_questions if q not in used), None)
+        intervention = (
+            "ask_socratic_question" if misconceptions or (concepts and overall_status == "incomplete") else "continue_listening"
+        )
+
+        return ExplanationEvaluation(
+            source="heuristic",
+            overall_status=overall_status,
+            concepts=concepts,
+            misconceptions=misconceptions,
+            correct_claims=correct_claims,
+            incorrect_claims=incorrect_claims,
+            missing_concepts=missing_concepts,
+            evidence=[m.evidence for m in misconceptions],
+            confidence=confidence,
+            suggested_socratic_question=socratic,
+            suggested_intervention_type=intervention,
+            recommended_next_action="Continue listening and let the learner elaborate."
+            if overall_status in ("correct", "uncertain")
+            else "Offer a targeted Socratic question if the learner asks for help.",
+        )
 
     async def evaluate(
         self, topic: TopicDetail, context: ConversationContext, focus_concept_id: str | None
     ) -> ExplanationEvaluation:
-        return self.evaluate_text(topic, context.student_text(), context.latest_student_text())
+        return self.evaluate_text(
+            topic,
+            context.student_text(),
+            context.latest_student_text(),
+            focus_concept_id=focus_concept_id,
+            delivered_hints=context.delivered_hints,
+        )
 
 
 class AIEvaluator:
@@ -82,10 +141,12 @@ class AIEvaluator:
         analysis = await self.reasoning.analyze_explanation(topic, context, focus_concept_id)
         concepts_by_id = {c.id: c for c in topic.concepts}
         concepts: list[ConceptEvaluation] = []
+        addressed_ids: set[str] = set()
         for item in analysis.concepts:
             concept = concepts_by_id.get(item.concept_id)
             if concept is None:
                 continue
+            addressed_ids.add(concept.id)
             valid_points = {p.id for p in concept.expected_points}
             covered = [p for p in dict.fromkeys(item.covered_point_ids) if p in valid_points]
             missing = [p for p in valid_points if p not in covered]
@@ -96,11 +157,30 @@ class AIEvaluator:
                     missing_point_ids=sorted(missing),
                     correctness=round(item.correctness, 2),
                     completeness=round(len(covered) / len(valid_points), 2),
+                    clarity_score=round(item.clarity_score, 2),
+                    relationship_score=round(item.relationship_score, 2),
+                    terminology_score=round(item.terminology_score, 2),
                 )
             )
-        misconceptions = self.detector.validate(topic, [(m.misconception_id, m.evidence) for m in analysis.misconceptions])
+        misconceptions = self.detector.validate(
+            topic,
+            [m.model_dump() for m in analysis.misconceptions],
+        )
+        missing_concepts = [c.id for c in topic.concepts if c.id not in addressed_ids]
         return ExplanationEvaluation(
-            source="gemini", concepts=concepts, misconceptions=misconceptions, feedback=analysis.feedback
+            source="gemini",
+            overall_status=analysis.overall_status,
+            concepts=concepts,
+            misconceptions=misconceptions,
+            correct_claims=list(analysis.correct_claims),
+            incorrect_claims=list(analysis.incorrect_claims),
+            missing_concepts=missing_concepts,
+            evidence=list(analysis.evidence),
+            confidence=round(analysis.confidence, 2),
+            suggested_socratic_question=analysis.suggested_socratic_question or None,
+            suggested_intervention_type=analysis.suggested_intervention_type,
+            recommended_next_action=analysis.recommended_next_action or None,
+            feedback=analysis.feedback,
         )
 
 

@@ -1,9 +1,9 @@
 """Misconception Detection Engine.
 
 Detection is grounded in the topic's curated misconception list. Gemini may
-propose findings, but only ids that exist in the knowledge base are accepted.
-The tracker records when an open misconception is later corrected and
-whether that happened with or without assistance.
+propose findings, but only ids that exist in the knowledge base are accepted
+and deduplicated. The tracker records when an open misconception is later
+corrected and whether that happened with or without assistance.
 """
 
 from __future__ import annotations
@@ -23,21 +23,57 @@ class MisconceptionDetector:
         for m in topic.misconceptions:
             hits = count_matches(norm, m.indicators)
             if hits:
-                found.append(DetectedMisconception(misconception_id=m.id, concept_id=m.concept_id, evidence=hits[0]))
-        return found
-
-    def validate(self, topic: TopicDetail, proposed: list[tuple[str, str]]) -> list[DetectedMisconception]:
-        """Accept AI-proposed (misconception_id, evidence) pairs that exist in the topic."""
-        known = {m.id: m for m in topic.misconceptions}
-        accepted: list[DetectedMisconception] = []
-        for misconception_id, evidence in proposed:
-            definition = known.get(misconception_id)
-            if definition:
-                accepted.append(
+                found.append(
                     DetectedMisconception(
-                        misconception_id=definition.id, concept_id=definition.concept_id, evidence=evidence[:300]
+                        misconception_id=m.id,
+                        concept_id=m.concept_id,
+                        evidence=hits[0],
+                        incorrect_claim=m.statement,
+                        underlying_error=m.statement,
+                        correct_understanding=m.correction,
+                        why_incorrect=f"This conflicts with the reference concept: {m.correction}",
+                        suggested_remediation=f"Ask a targeted question contrasting '{hits[0]}' with: {m.correction}",
+                        confidence=0.75,
+                        severity="medium",
                     )
                 )
+        return found
+
+    def validate(
+        self,
+        topic: TopicDetail,
+        proposed: list[tuple[str, str]] | list[dict[str, object]],
+    ) -> list[DetectedMisconception]:
+        """Accept AI-proposed findings that exist in the topic, deduplicated by id."""
+        known = {m.id: m for m in topic.misconceptions}
+        seen_ids: set[str] = set()
+        accepted: list[DetectedMisconception] = []
+        for item in proposed:
+            if isinstance(item, tuple):
+                misconception_id, evidence = item
+                extra: dict[str, object] = {}
+            else:
+                misconception_id = str(item.get("misconception_id", ""))
+                evidence = str(item.get("evidence", ""))
+                extra = item
+            definition = known.get(misconception_id)
+            if not definition or definition.id in seen_ids:
+                continue
+            seen_ids.add(definition.id)
+            accepted.append(
+                DetectedMisconception(
+                    misconception_id=definition.id,
+                    concept_id=definition.concept_id,
+                    evidence=evidence[:300],
+                    incorrect_claim=str(extra.get("incorrect_claim") or definition.statement)[:300],
+                    underlying_error=str(extra.get("underlying_error") or definition.statement)[:300],
+                    correct_understanding=str(extra.get("correct_understanding") or definition.correction)[:300],
+                    why_incorrect=str(extra.get("why_incorrect") or "")[:300],
+                    suggested_remediation=str(extra.get("suggested_next_action") or "")[:300],
+                    confidence=float(extra.get("confidence", 0.8)),  # type: ignore[arg-type]
+                    severity=str(extra.get("severity") or "medium"),
+                )
+            )
         return accepted
 
 

@@ -45,6 +45,8 @@ class ConceptState:
     max_assistance_level: AssistanceLevel | None = None
     skipped: bool = False
     addressed: bool = False
+    teach_back_attempts: int = 0
+    teach_back_passed: bool = False
 
     @property
     def complete(self) -> bool:
@@ -77,7 +79,12 @@ class SessionRuntime:
             SessionStatus.COMPLETED: InterventionState.COMPLETED,
         }.get(record.status, InterventionState.LISTENING)
         settings = settings_from_record(record)
-        runtime = cls(record=record, topic=topic, intervention=InterventionService(record.id, settings, initial_state=initial))
+        runtime = cls(
+            record=record,
+            topic=topic,
+            intervention=InterventionService(record.id, settings, initial_state=initial),
+            context=ConversationContext(session_id=record.id, user_id=record.user_id),
+        )
         runtime.concepts = {c.id: ConceptState(concept_id=c.id) for c in topic.concepts}
         for saved in concepts or []:
             if saved.concept_id in runtime.concepts:

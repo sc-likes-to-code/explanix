@@ -174,12 +174,12 @@ Every table has RLS enabled. Clients get select-own policies, and update-own on 
 
 ## 9. Gemini status
 
-**Implemented but externally unverified.**
+**Implemented (Task 6) and locally verified against `MockProvider` and offline SDK doubles; externally unverified against the live Gemini API.**
 
-- `GeminiProvider.generate_structured` uses `response_schema`, a 20 s timeout and no retry. Every failure becomes `AIProviderError`; this was fixed in this pass, when non-API errors used to escape.
-- Gemini is used for explanation evaluation (`analyze_explanation`) and scaffold wording (`generate_scaffold`), with deterministic fallbacks for both.
-- `analyze_recall_context` and `evaluate_teach_back` are not wired in.
-- Offline tests: `tests/unit/test_gemini_provider_offline.py`. The live test, `tests/live/test_gemini_live.py`, is skipped without a key.
+- `GeminiProvider.generate_structured` uses `response_schema`, a 20 s timeout, and controlled retries (`GEMINI_MAX_RETRIES`, default `1`) on transient 429/5xx/connection errors. Every failure becomes `AIProviderError`.
+- `EvaluationEngine` (`AIEvaluator` + `HeuristicEvaluator`) produces `overall_status` (`correct`, `incomplete`, `incorrect`, `uncertain`), quality subscores, misconception intelligence, and advisory Socratic/intervention recommendations.
+- `ScaffoldingEngine` implements the 5-level scaffolding model with `delivered_hints` deduplication, and `SessionOrchestrator` now runs `evaluate_teach_back` during `TEACH_BACK` turns (with deterministic fallback), keeping assisted concepts separate from `independent` recall.
+- Offline tests: `tests/unit/test_gemini_provider_offline.py` and `tests/unit/test_task6_intelligence.py`. The live test, `tests/live/test_gemini_live.py`, is skipped without a key.
 
 ## 10. Supabase status
 

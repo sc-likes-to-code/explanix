@@ -1,8 +1,9 @@
-"""Progressive Scaffolding Engine.
+"""Progressive Scaffolding Engine (Five-Level Model).
 
 Produces the learner-facing message for an authorised assistance level:
 
-    1 Socratic question -> 2 hint -> 3 partial explanation -> 4 full explanation
+    1 Recall clue (Socratic question) -> 2 Contextual hint -> 3 Direct answer -> 4 Explanation
+    (+ Level 5: Teach-back, prompted and evaluated via ReasoningService.evaluate_teach_back)
 
 The level is decided by the CAIE policy, never by the model. When Gemini is
 available it phrases the message; the curated knowledge base is the fallback.
@@ -36,18 +37,30 @@ class ScaffoldingEngine:
         self.reasoning = reasoning
 
     @staticmethod
-    def from_knowledge_base(concept: Concept, level: AssistanceLevel, missing_point: str | None, attempt: int = 0) -> str:
+    def from_knowledge_base(
+        concept: Concept,
+        level: AssistanceLevel,
+        missing_point: str | None,
+        attempt: int = 0,
+        *,
+        delivered_hints: list[str] | None = None,
+    ) -> str:
+        used = set(delivered_hints or [])
         if level == AssistanceLevel.SOCRATIC_QUESTION:
             if concept.socratic_questions:
-                return concept.socratic_questions[attempt % len(concept.socratic_questions)]
-            return f"What do you already know about {concept.name.lower()}? Start from there."
+                unused = [q for q in concept.socratic_questions if q not in used]
+                pool = unused or concept.socratic_questions
+                return pool[attempt % len(pool)]
+            return f"What do you already know about {concept.name.lower()}? Start from there?"
         if level == AssistanceLevel.HINT:
             if concept.hints:
-                return concept.hints[attempt % len(concept.hints)]
+                unused = [h for h in concept.hints if h not in used]
+                pool = unused or concept.hints
+                return pool[attempt % len(pool)]
             return f"Think about this: {missing_point or concept.essential_facts[0]}"
         if level == AssistanceLevel.PARTIAL_EXPLANATION:
             fact = missing_point or concept.essential_facts[0]
-            return f"Here's part of it: {fact} How does that connect to the rest of your explanation?"
+            return f"The key point here is: {fact} How does that connect to the rest of your explanation?"
         facts = " ".join(concept.essential_facts[:2])
         return f"{concept.definition} {facts}".strip()
 
@@ -64,10 +77,12 @@ class ScaffoldingEngine:
                 result = await self.reasoning.generate_scaffold(
                     concept, level, missing_point or concept.essential_facts[0], context
                 )
-                if result.message.strip():
-                    return Scaffold(level=level, message=result.message.strip(), source="gemini")
+                msg = result.message.strip()
+                if msg:
+                    context.record_hint(msg)
+                    return Scaffold(level=level, message=msg, source="gemini")
             except AIProviderError as exc:
                 logger.info("scaffold_fallback", extra={"reason": str(exc)})
-        return Scaffold(
-            level=level, message=self.from_knowledge_base(concept, level, missing_point, attempt), source="knowledge_base"
-        )
+        kb_msg = self.from_knowledge_base(concept, level, missing_point, attempt, delivered_hints=context.delivered_hints)
+        context.record_hint(kb_msg)
+        return Scaffold(level=level, message=kb_msg, source="knowledge_base")

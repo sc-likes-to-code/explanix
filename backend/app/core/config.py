@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-2.5-flash"
     gemini_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    gemini_max_retries: int = Field(default=1, ge=0, le=3)
     ai_provider: AIProvider | None = None  # auto-detected when unset
 
     # --- Voice providers (ElevenLabs primary + browser fallback) ------------
