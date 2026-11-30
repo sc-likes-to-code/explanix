@@ -30,7 +30,7 @@ cd frontend
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000 (or http://localhost:3001 when running via Docker Compose, which maps `3001:3000` and loads `CORS_ORIGINS` from `backend/.env`).
 
 - If port 3000 is taken, Next picks another port. Add that origin to `CORS_ORIGINS` in `backend/.env`.
 - With Docker running, you can instead use `docker compose up --build`. (The compose file and Dockerfiles have not been built in this repository's validation.)

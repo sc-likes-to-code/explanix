@@ -56,7 +56,7 @@ Validation: presets must match their interval, custom must be 5–300 s and N mu
 | Rule | How it is enforced | Test(s) |
 |---|---|---|
 | 1. Silence is never consent | `tick()` only ever produces CONSENT_REQUESTED or RECALL_TIMEOUT | `test_silence_is_never_consent` (200 s of silence) |
-| 2. Timeout is never consent | Timeout behaviour is continue_waiting, skip_concept or pause_session. None of them assist. | `test_timeout_skip_concept`, `test_timeout_pause_session`, `test_unanswered_requests_and_timeout_never_assist` |
+| 2. Timeout is never explicit consent | Unanswered requests are recorded as `CONSENT_DENIED (unanswered)`. Timeout behaviour is `auto_explain` (default), `continue_waiting`, or `skip_concept`. `auto_explain` delivers explanation without recording `CONSENT_GRANTED`. | `test_timeout_skip_concept`, `test_unanswered_requests_and_timeout_never_assist`, `test_help_me_during_open_consent_counts_only_as_direct_request` |
 | 3. An unanswered request never authorizes | Recorded as `UNANSWERED`; the state moves to WAITING_AGAIN | `test_silence_is_never_consent`, `test_report_separates_declined_from_unanswered` |
 | 4. NO never authorizes | NO, WAIT and UNCLEAR → WAITING_AGAIN | `test_non_granting_decisions_never_assist`, `test_spoken_no_keeps_waiting` |
 | 5. YES authorizes the requested help | **Only while a request is open** (fixed, §8) | `test_granting_decisions_assist`, `test_yes_without_open_request_grants_nothing`, `test_duplicate_yes_does_not_grant_twice` |
@@ -129,7 +129,7 @@ The spec asks for five levels: recall clue, contextual hint, direct answer, expl
 | 5 | "Help me" | `test_granting_decisions_assist[HELP_ME]`, `test_spontaneous_help_request_in_speech_grants` |
 | 6 | Direct answer request | `test_granting_decisions_assist[EXPLICIT_ANSWER_REQUEST]`, `test_explicit_requests_grant_without_open_request` |
 | 7 | Request limit reached | `test_request_count_and_timeout_match_formula` (×4) |
-| 8 | Timeout without consent | `test_unanswered_requests_and_timeout_never_assist`, `test_timeout_skip_concept`, `test_timeout_pause_session` |
+| 8 | Timeout without consent | `test_unanswered_requests_and_timeout_never_assist`, `test_timeout_skip_concept` |
 | 9 | Learner resumes before authorization | `test_learner_recovering_closes_episode`, `test_learner_resumes_speaking_before_authorization` |
 | 10 | Explanix speaks during the timer | `test_assistant_speech_freezes_recall_timer_and_preserves_remaining`, `test_no_consent_request_while_explanix_is_speaking` |
 | 11 | Explanix stops and the timer resumes correctly | Same, plus `test_consent_prompt_speech_does_not_consume_next_interval` |

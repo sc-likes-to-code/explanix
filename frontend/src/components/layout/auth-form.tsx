@@ -23,6 +23,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [devBusy, setDevBusy] = useState(false);
 
   useEffect(() => {
     if (auth.status === "signed-in") router.replace(next);
@@ -69,7 +70,16 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
             <code className="font-mono text-[0.8em]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>). Continue as a local development learner — no real
             authentication takes place.
           </p>
-          <Button className="mt-4 w-full" onClick={auth.signInDevelopment}>
+          <Button
+            className="mt-4 w-full"
+            loading={devBusy}
+            onClick={() => {
+              if (devBusy) return;
+              setDevBusy(true);
+              auth.signInDevelopment();
+              router.replace(next);
+            }}
+          >
             Continue in development mode <ArrowRight />
           </Button>
         </div>

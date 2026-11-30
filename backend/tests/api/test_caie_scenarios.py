@@ -157,3 +157,14 @@ def test_learner_resumes_speaking_before_authorization(client, clock):
     ).json()
     assert r["session"]["state"] == "LISTENING"
     assert "INTERVENTION_STARTED" not in timeline(client, sid)
+
+
+def test_help_me_during_open_consent_counts_only_as_direct_request(client, clock):
+    sid = create(client, learning_pace="quick", thinking_interval_seconds=15, permission_request_limit=2)["id"]
+    stall(client, clock, sid)  # opens REQUESTING_CONSENT
+    r = client.post(f"{BASE}/{sid}/speech", json={"text": "help me"}).json()
+    assert r["session"]["state"] == "TEACH_BACK"
+    report = client.get(f"{BASE}/{sid}/report").json()
+    assert report["interventions"]["consent_requests"] == 1
+    assert report["interventions"]["granted"] == 0
+    assert report["interventions"]["direct_requests"] == 1

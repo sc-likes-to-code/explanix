@@ -104,7 +104,7 @@ class ReportService:
             ],
             interventions=InterventionSummary(
                 consent_requests=sum(1 for e in interventions if e.kind == "consent_requested"),
-                granted=sum(1 for e in interventions if e.kind == "consent_granted"),
+                granted=sum(1 for e in interventions if e.kind == "consent_granted" and e.decision == "yes"),
                 declined=sum(1 for e in interventions if e.kind == "consent_denied" and e.decision in ("no", "wait")),
                 unanswered=sum(1 for e in interventions if e.kind == "consent_denied" and e.decision == "unanswered"),
                 direct_requests=sum(

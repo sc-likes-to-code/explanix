@@ -47,16 +47,16 @@ COMPLETED          → (none)
 Example settings: `T_interval = 45 s`, `N = 2`, so `T_max = 135 s`.
 
 ```
-t=0     recall detected (silence ≥ 4 s after speech / "um…" / "I forgot")  → THINKING
+t=0     recall detected (silence after speech / "um…" / "I forgot")       → THINKING
 t=45    checkpoint 1 → CONSENT_REQUESTED (attempt 1/2)                   → REQUESTING_CONSENT
           ├─ "yes" / "help me"            → CONSENT_GRANTED → ASSISTING → scaffold → TEACH_BACK
           ├─ "no" / "wait"                → CONSENT_DENIED (no|wait)    → WAITING_AGAIN
           └─ nothing by t=90              → CONSENT_DENIED (unanswered) → WAITING_AGAIN
 t=90    checkpoint 2 → CONSENT_REQUESTED (attempt 2/2)                   → REQUESTING_CONSENT
 t=135   T_max → RECALL_TIMEOUT → timeout_behavior:
-          continue_waiting → stay in WAITING_AGAIN; no more requests; "help me" still works
-          skip_concept     → concept marked needs_revision; next concept; LISTENING
-          pause_session    → PAUSED
+          auto_explain (default) → delivers full explanation (without recording explicit consent grant) → TEACH_BACK
+          continue_waiting       → stay in WAITING_AGAIN; no more requests; "help me" still works
+          skip_concept           → concept marked needs_revision; next concept; LISTENING
 ```
 
 If the learner starts explaining again at any point, the episode closes and the state returns to `LISTENING`.

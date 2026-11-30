@@ -74,6 +74,7 @@ export function LiveSession() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [ttsOn, setTtsOn] = useState(true);
+  const [ttsProviderName, setTtsProviderName] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
 
   const socket = useRef<LearningSocket | null>(null);
@@ -236,10 +237,12 @@ export function LiveSession() {
       voiceName: prefs?.voice.voice_name ?? undefined,
       language,
       onStart: () => {
+        setTtsProviderName(manager.activeProviderName);
         markAiSpeaking(true);
         suspend(true);
       },
       onEnd: () => {
+        setTtsProviderName(manager.activeProviderName);
         markAiSpeaking(false);
         suspend(false);
       },
@@ -360,7 +363,7 @@ export function LiveSession() {
   const micBlocked = paused || completed;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-paper">
+    <div className="flex min-h-dvh flex-col overflow-x-clip bg-paper">
       {/* header */}
       <header className="sticky top-0 z-20 border-b border-line bg-paper/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1400px] items-center gap-3 px-4 py-3 sm:px-6">
@@ -395,9 +398,9 @@ export function LiveSession() {
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-[1400px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
+      <main className="mx-auto grid w-full max-w-[1400px] flex-1 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
         {/* voice column */}
-        <section aria-label="Voice" className="flex flex-col items-center lg:sticky lg:top-24 lg:self-start">
+        <section aria-label="Voice" className="flex min-w-0 flex-col items-center lg:sticky lg:top-24 lg:max-h-[calc(100dvh-6.5rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
           {current && (
             <div className="mb-3 w-full rounded-2xl border border-line bg-surface px-5 py-3 text-center lg:mb-4 lg:py-4">
               <p className="text-eyebrow text-chalk">Now explaining</p>
@@ -503,7 +506,16 @@ export function LiveSession() {
               </p>
             )}
             {voice.active && voice.sttAvailable && voice.sttProcessesRemotely && (
-              <p className="max-w-sm text-center text-caption text-ink-faint">Transcription uses your browser&apos;s speech service, which may process audio on its servers. Explanix never stores audio.</p>
+              <p className="max-w-sm text-center text-caption text-ink-faint">
+                {voice.sttProviderName === "elevenlabs-scribe"
+                  ? "Live transcription uses ElevenLabs Scribe; audio is streamed for recognition and never stored by Explanix."
+                  : "Transcription uses your browser's speech service as fallback, which may process audio on its servers. Explanix never stores audio."}
+                {ttsOn &&
+                  (ttsProviderName === "elevenlabs" ||
+                  (!ttsProviderName && voiceCaps?.tts_streaming_supported)
+                    ? " Replies use ElevenLabs voice."
+                    : " Replies use your browser's voice.")}
+              </p>
             )}
             <AnimatePresence>
               {(typing || (voice.active && !voice.sttAvailable)) && !micBlocked && (

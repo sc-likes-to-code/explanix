@@ -73,7 +73,9 @@ export function useVoiceInput(
     const fallback = new WebSpeechSTT();
     const next = new FallbackSTTProvider(primary, fallback, preferServerStt);
     stt.current = next;
+    const syncId = setTimeout(() => setSttProviderName(next.name), 0);
     return () => {
+      clearTimeout(syncId);
       next.stop();
       stt.current = null;
     };
@@ -125,6 +127,7 @@ export function useVoiceInput(
     (lang: string) => {
       const p: SpeechToTextProvider | null = stt.current;
       if (!p?.isAvailable) return;
+      setSttProviderName(p.name);
       void p.start(lang, {
         onPartial: (t) => !suspendedRef.current && cb.current.onPartial?.(t),
         onFinal: (t, conf) => !suspendedRef.current && t && cb.current.onFinal?.(t, conf),

@@ -62,7 +62,9 @@ export function CaieExplainer() {
             <div className="absolute top-1/2 right-0 size-5 translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-ink bg-[#e9e4d8]" />
           </div>
           <div className="relative mt-3 h-12 text-caption text-[#c9c3b6]">
-            <span className="absolute left-0">0s · you go quiet</span>
+            <span className="absolute left-0">
+              0s<span className="hidden sm:inline"> · you go quiet</span>
+            </span>
             {checkpoints.map((t, i) => (
               <span key={t} className="absolute -translate-x-1/2 text-center whitespace-nowrap" style={{ left: `${(t / total) * 100}%` }}>
                 <span className="block tabular text-marker">{formatSeconds(t)}</span>ask #{i + 1}

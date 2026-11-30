@@ -53,7 +53,7 @@
 - `learning_pace`: `quick` \| `balanced` \| `patient` \| `custom`.
 - `thinking_interval_seconds`: 5–300. Preset paces must use their own interval (15, 45 or 120 seconds); any other value is a 422.
 - `permission_request_limit`: 1–3.
-- `timeout_behavior`: `continue_waiting` \| `skip_concept` \| `pause_session`.
+- `timeout_behavior`: `auto_explain` (default) \| `continue_waiting` \| `skip_concept`.
 - `preferred_language`: a BCP-47 tag such as `en-US`.
 - `voice`: `{tts_enabled, voice_name, speech_rate (0.5–2), spoken_consent_enabled}`.
 - `max_wait_seconds`: read-only and always computed by the server as `interval × (limit + 1)`. A client-supplied value is ignored.
