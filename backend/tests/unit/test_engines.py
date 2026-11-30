@@ -142,8 +142,9 @@ def test_recall_detector(text, kind):
 
 def test_recall_detector_ignores_fluent_speech():
     assert RecallDetector().analyze_transcript("Binary search halves a sorted list each step.") is None
-    assert RecallDetector().analyze_silence(2.0) is None
+    assert RecallDetector().analyze_silence(0.0).kind == RecallSignalKind.SILENCE
     assert RecallDetector().analyze_silence(6.0).kind == RecallSignalKind.SILENCE
+    assert RecallDetector(silence_threshold_seconds=4.0).analyze_silence(2.0) is None
 
 
 @pytest.mark.parametrize(

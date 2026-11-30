@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from app.engines.intervention.consent_controller import detect_assistance_request, normalize
 from app.schemas.enums import ConsentDecision, RecallSignalKind
 
-DEFAULT_SILENCE_THRESHOLD_SECONDS = 4.0
+DEFAULT_SILENCE_THRESHOLD_SECONDS = 0.0
 
 _FORGETTING = re.compile(
     r"\b(?:i (?:forgot|forget)|i (?:don'?t|do not|can'?t|cannot) (?:remember|recall)|"
