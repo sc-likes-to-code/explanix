@@ -73,7 +73,7 @@ export function HowItWorks() {
       <SectionHeading eyebrow="How it works" title="A conversation where you do the explaining." />
       <ol className="mt-14 grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-5">
         {STEPS.map((step, i) => (
-          <li key={step.title} className="bg-paper">
+          <li key={step.title} className={`bg-paper ${i === STEPS.length - 1 ? "sm:col-span-2 lg:col-span-1" : ""}`}>
             <Reveal delay={i * 0.06} className="h-full p-6">
               <span className="font-display text-[2.75rem] leading-none text-chalk/80 [font-variation-settings:'opsz'_144]">{i + 1}</span>
               <p className="mt-5 text-h3">{step.title}</p>
