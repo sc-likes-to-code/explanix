@@ -203,6 +203,22 @@ export function LiveSession() {
     suspendRef.current = suspend;
   }, [suspend]);
 
+  // Prime the backend silence window as soon as the microphone is turned on so
+  // staying silent from the start still counts toward thinking time.
+  const silencePrimedRef = useRef(false);
+  useEffect(() => {
+    if (!voice.active) {
+      silencePrimedRef.current = false;
+      return;
+    }
+    if (socketStatus === "open" && !silencePrimedRef.current) {
+      silencePrimedRef.current = true;
+      if (!voice.speaking) {
+        socket.current?.send({ type: "SPEECH_ENDED" });
+      }
+    }
+  }, [voice.active, voice.speaking, socketStatus]);
+
   // Speak new assistant messages; keep STT suspended while speaking so TTS isn't self-transcribed.
   useEffect(() => {
     const manager = playback.current;
@@ -296,14 +312,25 @@ export function LiveSession() {
   // Thinking time does not run while the learner or Explanix is speaking; the
   // server holds it, so the display must not interpolate through a hold either.
   const heldNow = timerHeld || voice.speaking;
+  const waitingForSilence = Boolean(
+    voice.active && !heldNow && !inRecall && (state === "LISTENING" || state === "TEACH_BACK"),
+  );
+  const [silentSince, setSilentSince] = useState<number | null>(null);
+  useEffect(() => {
+    setSilentSince(waitingForSilence ? Date.now() : null);
+  }, [waitingForSilence]);
+
   const recallElapsed = useMemo(() => {
     const recall = session?.recall;
     if (recall && syncedAt) {
       return recall.elapsed_seconds + (inRecall && !heldNow ? Math.max(0, (now - syncedAt) / 1000) : 0);
     }
     if (consent) return consent.elapsedAtRequest + (heldNow ? 0 : Math.max(0, (now - consent.receivedAt) / 1000));
+    if (waitingForSilence && silentSince !== null) {
+      return Math.max(0, (now - silentSince) / 1000);
+    }
     return null;
-  }, [consent, session?.recall, syncedAt, now, inRecall, heldNow]);
+  }, [consent, session?.recall, syncedAt, now, inRecall, heldNow, waitingForSilence, silentSince]);
 
   if (loadError) {
     return (
@@ -401,8 +428,14 @@ export function LiveSession() {
             </a>
           )}
 
-          {inRecall && recallElapsed !== null && !consent && (
-            <RecallMeter elapsed={recallElapsed} interval={settings.thinking_interval_seconds} maxWait={maxWait} limit={settings.permission_request_limit} />
+          {state && state !== "PAUSED" && state !== "COMPLETED" && !consent && (
+            <RecallMeter
+              elapsed={recallElapsed ?? 0}
+              interval={settings.thinking_interval_seconds}
+              maxWait={maxWait}
+              limit={settings.permission_request_limit}
+              held={heldNow}
+            />
           )}
 
           <AnimatePresence>
@@ -582,9 +615,9 @@ function ConnectionBadge({ status }: { status: SocketStatus }) {
 }
 
 /** Thinking-time meter: shows where the learner is between checkpoints. */
-function RecallMeter({ elapsed, interval, maxWait, limit }: { elapsed: number; interval: number; maxWait: number; limit: number }) {
+function RecallMeter({ elapsed, interval, maxWait, limit, held }: { elapsed: number; interval: number; maxWait: number; limit: number; held?: boolean }) {
   const progress = Math.min(1, elapsed / maxWait);
-  const nextAsk = Math.ceil(elapsed / interval) * interval;
+  const nextAsk = elapsed <= 0 ? interval : Math.ceil(elapsed / interval) * interval;
   const untilNext = nextAsk <= limit * interval ? Math.max(0, nextAsk - elapsed) : null;
   return (
     <div className="mt-2 w-full max-w-sm" aria-label="Thinking time">
@@ -596,7 +629,7 @@ function RecallMeter({ elapsed, interval, maxWait, limit }: { elapsed: number; i
       </div>
       <p className="mt-2 text-center text-caption text-ink-faint tabular">
         {formatSeconds(elapsed)} thinking
-        {untilNext !== null && untilNext > 0 ? ` · Explanix will ask in ${formatSeconds(untilNext)}` : ""}
+        {held ? " · Held while speaking" : untilNext !== null && untilNext > 0 ? ` · Explanix will ask in ${formatSeconds(untilNext)}` : ""}
       </p>
     </div>
   );

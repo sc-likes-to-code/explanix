@@ -344,7 +344,7 @@ class InterventionService:
         self._expire_stale_hold(now)
         if self.held:
             return fx  # time stands still while someone is speaking
-        if self.state == S.LISTENING and not self.speaking and self.last_speech_ended_at is not None:
+        if self.state in (S.LISTENING, S.TEACH_BACK) and not self.speaking and self.last_speech_ended_at is not None:
             silent_for = (now - self.last_speech_ended_at).total_seconds()
             signal = self.detector.analyze_silence(silent_for)
             if signal:
@@ -416,6 +416,8 @@ class InterventionService:
             self._move(S.PAUSED, "timeout: session paused", fx)
             fx.events.append(self._event(SessionEventType.SESSION_PAUSED, {"reason": "recall_timeout"}))
             fx.pause_session = True
+        elif behavior == TimeoutBehavior.AUTO_EXPLAIN:
+            self._grant(ConsentDecision.EXPLICIT_ANSWER_REQUEST, now, fx)
         # CONTINUE_WAITING: remain in WAITING_AGAIN, silently, with no further requests.
         return fx
 

@@ -51,9 +51,9 @@ export class AdaptiveSpeechVAD implements VoiceActivityDetector {
     minSpeechRatio = 0.45,
     attackMs = 120,
     releaseMs = 1000,
-    bargeInMultiplier = 2.5,
-    bargeInAttackMs = 260,
-    cooldownMs = 300,
+    bargeInMultiplier = 5.0,
+    bargeInAttackMs = 500,
+    cooldownMs = 500,
   }: AdaptiveSpeechVADOptions = {}) {
     this.minThreshold = minThreshold;
     this.noiseMultiplier = noiseMultiplier;

@@ -33,6 +33,10 @@ export const TIMEOUT_BEHAVIORS: Record<TimeoutBehavior, { label: string; descrip
     label: "Pause the session",
     description: "Everything stops until you press resume. Good for taking a break.",
   },
+  auto_explain: {
+    label: "Explain automatically",
+    description: "After the final timer runs out, Explanix explains the concept for you.",
+  },
 };
 
 type StateTone = "chalk" | "marker" | "sky" | "slate" | "ink";

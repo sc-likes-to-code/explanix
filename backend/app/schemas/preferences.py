@@ -35,6 +35,7 @@ class TimeoutBehavior(str, Enum):
     CONTINUE_WAITING = "continue_waiting"  # stay quiet, keep listening, stop asking
     SKIP_CONCEPT = "skip_concept"  # mark the concept for revision and move on
     PAUSE_SESSION = "pause_session"  # pause the session until the learner resumes
+    AUTO_EXPLAIN = "auto_explain"  # automatically explain the concept after T_max
 
 
 def max_wait_seconds(thinking_interval_seconds: int, permission_request_limit: int) -> int:
