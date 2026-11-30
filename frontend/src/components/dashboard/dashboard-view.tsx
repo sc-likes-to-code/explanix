@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, History, Mic, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowRight, History, Mic, RotateCcw } from "lucide-react";
 import Link from "next/link";
 
 import { MasteryRing, SampleDataBanner, SessionRow, StatTile, TopicCard } from "@/components/dashboard/dashboard-parts";
@@ -142,12 +142,9 @@ export function DashboardView() {
           </div>
 
           <section className="mt-12" aria-labelledby="topics-heading">
-            <div className="mb-5 flex items-center gap-2">
-              <Sparkles className="size-4 text-chalk" aria-hidden />
-              <h2 id="topics-heading" className="text-h2">
-                Choose a subject
-              </h2>
-            </div>
+            <h2 id="topics-heading" className="mb-5 text-h2">
+              Choose a subject
+            </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {data.topics.map((t) => (
                 <TopicCard key={t.id} topic={t} href={`/learn?topic=${t.id}`} />

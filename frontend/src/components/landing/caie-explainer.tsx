@@ -95,8 +95,11 @@ export function CaieExplainer() {
             </div>
           </li>
         ))}
-        <li className="flex items-center gap-2 px-1 pt-2 text-caption text-[#a9a294]">
-          <Clock className="size-3.5" aria-hidden /> At T<sub>max</sub>, your chosen timeout behaviour applies — it never means “help anyway”.
+        <li className="flex items-start gap-2 px-1 pt-2 text-caption text-[#a9a294]">
+          <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>
+            At T<sub>max</sub>, your chosen timeout behaviour applies — it never means “help anyway”.
+          </span>
         </li>
       </ul>
     </div>

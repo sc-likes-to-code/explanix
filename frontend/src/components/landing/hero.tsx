@@ -44,9 +44,9 @@ export function Hero() {
         </div>
 
         {/* Product preview: a real composition of the session components, rendered statically. */}
-        <motion.div initial={{ opacity: 0, y: 24, rotate: 0.5 }} animate={{ opacity: 1, y: 0, rotate: 0 }} transition={{ duration: 0.9, delay: 0.15, ease }} className="relative mx-auto w-full max-w-[520px]" aria-label="Preview of a learning session" role="img">
+        <motion.div initial={{ opacity: 0, y: 24, rotate: 0.5 }} animate={{ opacity: 1, y: 0, rotate: 0 }} transition={{ duration: 0.9, delay: 0.15, ease }} className="relative mx-auto w-full max-w-[520px] space-y-4" aria-label="Preview of a learning session" role="img">
           <div className="ruled rounded-[2rem] border border-line bg-surface p-5 shadow-lg sm:p-7">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="grid size-9 place-items-center rounded-xl bg-[#e5f1e9] text-subject-leaf">
                   <BookOpen className="size-4" />
@@ -58,10 +58,15 @@ export function Hero() {
               </div>
               <StatePill state="THINKING" />
             </div>
-            <div className="mt-2 grid place-items-center">
-              <VoiceOrb state="THINKING" bars={PREVIEW_BARS} micActive speaking={false} size={210} disabled />
+            <div className="mt-3 grid place-items-center">
+              <VoiceOrb state="THINKING" bars={PREVIEW_BARS} micActive speaking={false} size={190} disabled />
             </div>
-            <div className="space-y-2 rounded-2xl bg-paper/80 p-4">
+            <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.9 }} className="mt-2 flex justify-center">
+              <div className="inline-flex items-center gap-2 rounded-full border border-coral/25 bg-surface px-3 py-1.5 text-caption text-coral shadow-xs">
+                <CircleAlert className="size-3.5 shrink-0" /> Misconception caught: “food from the soil”
+              </div>
+            </motion.div>
+            <div className="mt-4 space-y-2 rounded-2xl bg-paper/80 p-4">
               <p className="text-body text-ink">
                 Plants take in <span className="marker">carbon dioxide</span> and <span className="marker">water</span>, and use
                 light to make <span className="marker">glucose</span>. The oxygen comes from… um…
@@ -69,16 +74,10 @@ export function Hero() {
             </div>
           </div>
 
-          <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.7, delay: 0.7, ease }} className="absolute -bottom-10 -left-4 w-[88%] sm:-left-10">
-            <motion.div animate={{ y: [0, -6, 0] }} transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}>
+          <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.7, ease }} className="mx-auto w-[96%]">
+            <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}>
               <ConsentCard preview prompt="Take your time. Would you like a small hint, or keep thinking?" attempt={1} attemptLimit={2} elapsedSeconds={45} remainingSeconds={90} maxWaitSeconds={135} spokenConsent={false} onYes={() => {}} onNo={() => {}} className="p-4 sm:p-5 [&_p.font-display]:text-[1.05rem]" />
             </motion.div>
-          </motion.div>
-
-          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 1 }} className="absolute top-24 -right-3 hidden sm:block">
-            <div className="flex items-center gap-2 rounded-full border border-coral/25 bg-surface px-3 py-2 text-caption text-coral shadow-md">
-              <CircleAlert className="size-3.5" /> Misconception caught: “food from the soil”
-            </div>
           </motion.div>
         </motion.div>
       </div>
