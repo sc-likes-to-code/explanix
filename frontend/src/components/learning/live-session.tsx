@@ -317,7 +317,8 @@ export function LiveSession() {
   );
   const [silentSince, setSilentSince] = useState<number | null>(null);
   useEffect(() => {
-    setSilentSince(waitingForSilence ? Date.now() : null);
+    const id = setTimeout(() => setSilentSince(waitingForSilence ? Date.now() : null), 0);
+    return () => clearTimeout(id);
   }, [waitingForSilence]);
 
   const recallElapsed = useMemo(() => {

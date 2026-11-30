@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from app.engines.intervention.intervention_service import HOLD_CAP_SECONDS, InterventionService
+from app.engines.intervention.recall_detector import RecallDetector
 from app.engines.listening.speaking_clock import MAX_SEGMENT_SECONDS, SpeakingClock
 from app.schemas.enums import InterventionState as S
 from app.schemas.events import SessionEventType as E
@@ -76,7 +77,7 @@ def test_consent_prompt_speech_does_not_consume_next_interval(clock):
 
 
 def test_assistant_speech_does_not_count_as_learner_silence(clock):
-    svc = InterventionService("s1", timing())
+    svc = InterventionService("s1", timing(), detector=RecallDetector(silence_threshold_seconds=4.0))
     svc.speech_started(clock())
     svc.speech_ended(clock())
     clock.advance(2)
@@ -219,3 +220,30 @@ def test_speaking_clock_never_negative(clock):
     sc = SpeakingClock()
     sc.start(clock())
     assert sc.stop(clock() - timedelta(seconds=5)) == 0
+
+
+def test_assistant_speech_hold_with_default_threshold(clock):
+    svc = InterventionService("s1", timing(pace="custom", interval=15, limit=1))
+    svc.speech_started(clock())
+    svc.speech_ended(clock())
+    clock.advance(2)
+    svc.assistant_speech_started(clock())
+    clock.advance(20)
+    assert svc.tick(clock()).events == []
+    assert svc.state == S.LISTENING
+    svc.assistant_speech_ended(clock())
+    clock.advance(1)  # 3 s of real silence total (2 s before + 1 s after)
+    svc.tick(clock())
+    assert svc.state == S.THINKING
+    assert round(elapsed(svc, clock), 1) == 3.0
+
+
+def test_teach_back_survives_immediate_tick_with_default_threshold(clock):
+    svc = InterventionService("s1", timing(), initial_state=S.ASSISTING)
+    svc.assistance_delivered(1, "Try thinking about the midpoint.", clock())
+    assert svc.state == S.TEACH_BACK
+    assert svc.tick(clock()).events == []
+    assert svc.state == S.TEACH_BACK
+    clock.advance(1)
+    svc.tick(clock())
+    assert svc.state == S.THINKING

@@ -344,10 +344,11 @@ class InterventionService:
             return fx  # time stands still while someone is speaking
         if self.state in (S.LISTENING, S.TEACH_BACK) and not self.speaking and self.last_speech_ended_at is not None:
             silent_for = (now - self.last_speech_ended_at).total_seconds()
-            signal = self.detector.analyze_silence(silent_for)
-            if signal:
-                self._open_episode(signal, self.last_speech_ended_at, fx)
-                self._move(S.THINKING, "learner paused", fx)
+            if silent_for > 0:
+                signal = self.detector.analyze_silence(silent_for)
+                if signal:
+                    self._open_episode(signal, self.last_speech_ended_at, fx)
+                    self._move(S.THINKING, "learner paused", fx)
 
         episode = self.episode
         if episode is None or not is_in_recall_episode(self.state):
