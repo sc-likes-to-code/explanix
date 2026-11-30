@@ -38,7 +38,7 @@ export type ConsentSource = "button" | "voice" | "text";
 
 export type AssistanceLevel = 1 | 2 | 3 | 4;
 export type LearningPace = "quick" | "balanced" | "patient" | "custom";
-export type TimeoutBehavior = "continue_waiting" | "skip_concept" | "pause_session" | "auto_explain";
+export type TimeoutBehavior = "auto_explain" | "continue_waiting" | "skip_concept";
 export type ConceptOutcome =
   | "independent"
   | "hint_assisted"

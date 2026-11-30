@@ -32,10 +32,9 @@ class TimeoutBehavior(str, Enum):
     None of these options grants assistance: silence is never consent.
     """
 
+    AUTO_EXPLAIN = "auto_explain"  # automatically explain the concept after T_max
     CONTINUE_WAITING = "continue_waiting"  # stay quiet, keep listening, stop asking
     SKIP_CONCEPT = "skip_concept"  # mark the concept for revision and move on
-    PAUSE_SESSION = "pause_session"  # pause the session until the learner resumes
-    AUTO_EXPLAIN = "auto_explain"  # automatically explain the concept after T_max
 
 
 def max_wait_seconds(thinking_interval_seconds: int, permission_request_limit: int) -> int:
@@ -53,7 +52,7 @@ class LearningTimingSettings(BaseModel):
         default=PACE_INTERVAL_SECONDS[LearningPace.BALANCED], ge=MIN_THINKING_INTERVAL, le=MAX_THINKING_INTERVAL
     )
     permission_request_limit: int = Field(default=2, ge=MIN_PERMISSION_REQUESTS, le=MAX_PERMISSION_REQUESTS)
-    timeout_behavior: TimeoutBehavior = TimeoutBehavior.CONTINUE_WAITING
+    timeout_behavior: TimeoutBehavior = TimeoutBehavior.AUTO_EXPLAIN
 
     @model_validator(mode="after")
     def _pace_matches_interval(self) -> LearningTimingSettings:

@@ -9,9 +9,12 @@ from __future__ import annotations
 
 from enum import Enum
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
 class Environment(str, Enum):
@@ -50,7 +53,7 @@ class VoiceProviderMode(str, Enum):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(_BACKEND_ENV_FILE, ".env"), env_file_encoding="utf-8", extra="ignore")
 
     app_name: str = "Explanix API"
     environment: Environment = Environment.DEVELOPMENT
@@ -77,7 +80,7 @@ class Settings(BaseSettings):
 
     # --- AI -----------------------------------------------------------------
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     gemini_max_retries: int = Field(default=1, ge=0, le=3)
     ai_provider: AIProvider | None = None  # auto-detected when unset
@@ -102,6 +105,27 @@ class Settings(BaseSettings):
     # --- Rate limiting --------------------------------------------------------
     rate_limit_speech_per_minute: int = Field(default=60, ge=1)
     rate_limit_voice_per_minute: int = Field(default=60, ge=1)
+
+    @field_validator(
+        "database_backend",
+        "ai_provider",
+        "supabase_url",
+        "supabase_service_role_key",
+        "supabase_jwt_secret",
+        "database_url",
+        "gemini_api_key",
+        "elevenlabs_api_key",
+        "elevenlabs_voice_id_hi",
+        "elevenlabs_voice_id_bn",
+        "stt_api_key",
+        "tts_api_key",
+        mode="before",
+    )
+    @classmethod
+    def _empty_str_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("supabase_url", "elevenlabs_base_url")
     @classmethod

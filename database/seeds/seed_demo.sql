@@ -23,7 +23,7 @@ begin
   insert into public.user_preferences
     (user_id, preferred_language, learning_pace, thinking_interval_seconds, permission_request_limit, timeout_behavior, voice)
   values
-    (demo_user, 'en-US', 'balanced', 45, 2, 'continue_waiting',
+    (demo_user, 'en-US', 'balanced', 45, 2, 'auto_explain',
      '{"tts_enabled": true, "voice_name": null, "speech_rate": 1.0, "spoken_consent_enabled": true}'::jsonb)
   on conflict (user_id) do nothing;
 end $$;

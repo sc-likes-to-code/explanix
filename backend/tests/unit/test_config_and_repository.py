@@ -18,6 +18,22 @@ def test_auto_detects_backends_without_credentials():
     assert s.ai_provider == AIProvider.MOCK
 
 
+def test_blank_env_strings_treated_as_unset():
+    s = Settings(
+        _env_file=None,
+        database_backend="",
+        ai_provider="",
+        gemini_api_key="",
+        supabase_url="",
+        supabase_service_role_key="",
+        elevenlabs_api_key=" ",
+    )
+    assert s.database_backend == DatabaseBackend.MEMORY
+    assert s.ai_provider == AIProvider.MOCK
+    assert s.gemini_api_key is None
+    assert s.elevenlabs_api_key is None
+
+
 def test_auto_detects_backends_with_credentials():
     s = Settings(_env_file=None, gemini_api_key="k", supabase_url="https://x.supabase.co/", supabase_service_role_key="srk")
     assert s.database_backend == DatabaseBackend.SUPABASE

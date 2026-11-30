@@ -21,6 +21,10 @@ export function intervalForPace(pace: LearningPace, custom: number): number {
 }
 
 export const TIMEOUT_BEHAVIORS: Record<TimeoutBehavior, { label: string; description: string }> = {
+  auto_explain: {
+    label: "Explain automatically",
+    description: "After the final timer runs out, Explanix explains the concept for you.",
+  },
   continue_waiting: {
     label: "Keep listening quietly",
     description: "Explanix stops asking and simply waits. Say “help me” any time.",
@@ -28,14 +32,6 @@ export const TIMEOUT_BEHAVIORS: Record<TimeoutBehavior, { label: string; descrip
   skip_concept: {
     label: "Move on, revisit later",
     description: "The concept is marked for revision and you continue with the next idea.",
-  },
-  pause_session: {
-    label: "Pause the session",
-    description: "Everything stops until you press resume. Good for taking a break.",
-  },
-  auto_explain: {
-    label: "Explain automatically",
-    description: "After the final timer runs out, Explanix explains the concept for you.",
   },
 };
 

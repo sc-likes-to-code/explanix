@@ -50,8 +50,8 @@ create table public.user_preferences (
   learning_pace              text not null default 'balanced' check (learning_pace in ('quick', 'balanced', 'patient', 'custom')),
   thinking_interval_seconds  integer not null default 45 check (thinking_interval_seconds between 5 and 300),
   permission_request_limit   smallint not null default 2 check (permission_request_limit between 1 and 3),
-  timeout_behavior           text not null default 'continue_waiting'
-                               check (timeout_behavior in ('continue_waiting', 'skip_concept', 'pause_session')),
+  timeout_behavior           text not null default 'auto_explain'
+                               check (timeout_behavior in ('continue_waiting', 'skip_concept', 'auto_explain')),
   voice                      jsonb not null default '{}'::jsonb,
   updated_at                 timestamptz not null default now(),
   -- Preset paces have fixed intervals (T_interval); only 'custom' is free.
@@ -79,7 +79,7 @@ create table public.learning_sessions (
   learning_pace              text not null check (learning_pace in ('quick', 'balanced', 'patient', 'custom')),
   thinking_interval_seconds  integer not null check (thinking_interval_seconds between 5 and 300),
   permission_request_limit   smallint not null check (permission_request_limit between 1 and 3),
-  timeout_behavior           text not null check (timeout_behavior in ('continue_waiting', 'skip_concept', 'pause_session')),
+  timeout_behavior           text not null check (timeout_behavior in ('continue_waiting', 'skip_concept', 'auto_explain')),
   current_concept_id         text,
   paused_seconds             double precision not null default 0 check (paused_seconds >= 0),
   paused_at                  timestamptz,

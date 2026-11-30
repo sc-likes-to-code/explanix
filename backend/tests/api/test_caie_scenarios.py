@@ -97,7 +97,9 @@ def test_websocket_disconnect_during_request_neither_grants_nor_loses_it(client,
 
 
 def test_unanswered_requests_and_timeout_never_assist(client, clock):
-    sid = create(client, learning_pace="quick", thinking_interval_seconds=15, permission_request_limit=2)["id"]
+    sid = create(
+        client, learning_pace="quick", thinking_interval_seconds=15, permission_request_limit=2, timeout_behavior="continue_waiting"
+    )["id"]
     stall(client, clock, sid)
     for _ in range(60):  # far past T_max = 45 s
         clock.advance(5)

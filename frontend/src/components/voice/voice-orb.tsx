@@ -15,8 +15,8 @@ const ORB_COLORS: Record<PresentationState, { core: string; ring: string; glow: 
   WAITING_AGAIN: { core: "#c48a14", ring: "var(--marker)", glow: "rgb(243 182 63 / 0.18)" },
   ASSISTING: { core: "var(--sky)", ring: "var(--sky)", glow: "rgb(47 111 176 / 0.2)" },
   AI_SPEAKING: { core: "var(--sky)", ring: "var(--sky)", glow: "rgb(47 111 176 / 0.24)" },
-  PAUSED: { core: "var(--slate)", ring: "var(--line-strong)", glow: "transparent" },
-  COMPLETED: { core: "var(--ink)", ring: "var(--line-strong)", glow: "transparent" },
+  PAUSED: { core: "var(--slate)", ring: "var(--line-strong)", glow: "rgba(0, 0, 0, 0)" },
+  COMPLETED: { core: "var(--ink)", ring: "var(--line-strong)", glow: "rgba(0, 0, 0, 0)" },
 };
 
 /** Rounded so server- and client-rendered SVG coordinates are identical (avoids hydration mismatches). */

@@ -627,9 +627,6 @@ class SessionOrchestrator:
                 await self._assistant_message(
                     runtime, "Let's park that one for revision later and keep going with the next idea.", "system", fx
                 )
-        if fx.pause_session:
-            fx.pause_session = False
-            self._mark_paused(runtime)
 
     async def _commit(self, runtime: SessionRuntime, fx: Effects, persist: bool = True) -> None:
         record = runtime.record

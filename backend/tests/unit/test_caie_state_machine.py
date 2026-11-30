@@ -217,16 +217,6 @@ def test_timeout_skip_concept(clock):
     assert seen_skip and svc.state == S.LISTENING
 
 
-def test_timeout_pause_session(clock):
-    svc = InterventionService("s1", timing(interval=15, limit=1, timeout="pause_session"))
-    start_thinking(svc, clock)
-    paused = False
-    for _ in range(40):
-        clock.advance(1)
-        paused |= svc.tick(clock()).pause_session
-    assert paused and svc.state == S.PAUSED
-
-
 def test_pause_resume_and_complete(clock):
     svc = InterventionService("s1", timing())
     start_thinking(svc, clock)

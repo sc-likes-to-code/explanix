@@ -23,7 +23,7 @@ pytestmark = [
 
 
 async def test_gemini_explanation_analysis_live():
-    provider = GeminiProvider(os.environ["GEMINI_API_KEY"], os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+    provider = GeminiProvider(os.environ["GEMINI_API_KEY"], os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
     topic = TopicService.from_directory().get("biology-photosynthesis")
     ctx = ConversationContext()
     ctx.add(

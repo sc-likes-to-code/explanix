@@ -132,7 +132,9 @@ def test_spoken_no_keeps_waiting(client, clock):
 
 
 def test_report_separates_declined_from_unanswered(client, clock):
-    sid = create(client, learning_pace="quick", thinking_interval_seconds=15, permission_request_limit=2)["id"]
+    sid = create(
+        client, learning_pace="quick", thinking_interval_seconds=15, permission_request_limit=2, timeout_behavior="continue_waiting"
+    )["id"]
     client.post(f"/api/v1/learning/sessions/{sid}/speech", json={"text": "I forgot what it's called"})
     clock.advance(15)
     client.get(f"/api/v1/learning/sessions/{sid}")

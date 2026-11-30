@@ -107,13 +107,11 @@ class Effects:
     events: list[SessionEvent] = field(default_factory=list)
     assistance: AssistanceCommand | None = None
     skip_concept: bool = False
-    pause_session: bool = False
 
     def extend(self, other: Effects) -> Effects:
         self.events.extend(other.events)
         self.assistance = other.assistance or self.assistance
         self.skip_concept = self.skip_concept or other.skip_concept
-        self.pause_session = self.pause_session or other.pause_session
         return self
 
 
@@ -411,11 +409,6 @@ class InterventionService:
             self._close_episode("skipped", now)
             self._move(S.LISTENING, "timeout: concept skipped for revision", fx)
             fx.skip_concept = True
-        elif behavior == TimeoutBehavior.PAUSE_SESSION:
-            self._close_episode("paused", now)
-            self._move(S.PAUSED, "timeout: session paused", fx)
-            fx.events.append(self._event(SessionEventType.SESSION_PAUSED, {"reason": "recall_timeout"}))
-            fx.pause_session = True
         elif behavior == TimeoutBehavior.AUTO_EXPLAIN:
             self._grant(ConsentDecision.EXPLICIT_ANSWER_REQUEST, now, fx)
         # CONTINUE_WAITING: remain in WAITING_AGAIN, silently, with no further requests.
