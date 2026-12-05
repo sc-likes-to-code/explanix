@@ -1,21 +1,24 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
 /**
- * The Explanix mark: an open speech bracket whose inner stroke becomes a
- * rising line — explanation turning into understanding.
+ * The Explanix mark: open book, microphone with soundwaves, and growing leaf.
  */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" aria-hidden className={cn("size-7", className)}>
-      <rect width="32" height="32" rx="9" fill="var(--chalk)" />
-      <path d="M11 8.5c-3 2-4.5 4.6-4.5 7.5s1.5 5.5 4.5 7.5" fill="none" stroke="#f6f3ec" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M14 20.5l3.6-3.8 2.8 2.4 4.6-6.6" fill="none" stroke="var(--marker)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <Image
+      src="/logo.png"
+      alt=""
+      width={28}
+      height={28}
+      priority
+      className={cn("size-7 rounded-[7px] object-contain", className)}
+    />
   );
 }
 
