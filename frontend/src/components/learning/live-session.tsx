@@ -29,6 +29,16 @@ import { ConceptProgressList } from "@/components/learning/concept-progress";
 import { StateHeadline, StatePill } from "@/components/learning/state-indicator";
 import { Transcript } from "@/components/learning/transcript";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { VoiceOrb, Waveform } from "@/components/voice/voice-orb";
@@ -389,9 +399,32 @@ export function LiveSession() {
                 <Pause /> <span className="hidden sm:inline">Pause</span>
               </Button>
             ))}
-          <Button size="sm" variant="outline" onClick={finish} disabled={busy || completed}>
-            <Flag /> <span className="hidden sm:inline">End &amp; report</span>
-          </Button>
+          {/* Ending can't be undone, so it is confirmed; Pause is offered as the alternative. */}
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button size="sm" variant="outline" disabled={busy || completed} aria-label="End session and see report">
+                <Flag /> <span className="hidden sm:inline">End &amp; report</span>
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>End this session?</DialogTitle>
+                <DialogDescription>
+                  You&apos;ll go to your report. An ended session can&apos;t be resumed — to take a break instead, use Pause.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button variant="outline">Keep explaining</Button>
+                </DialogClose>
+                <DialogClose asChild>
+                  <Button onClick={() => void finish()}>
+                    <Flag /> End &amp; see report
+                  </Button>
+                </DialogClose>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
       </header>
 
