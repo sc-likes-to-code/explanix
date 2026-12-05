@@ -400,7 +400,9 @@ export function LiveSession() {
 
       <main className="mx-auto grid w-full max-w-[1400px] flex-1 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
         {/* voice column */}
-        <section aria-label="Voice" className="flex min-w-0 flex-col items-center lg:sticky lg:top-24 lg:max-h-[calc(100dvh-6.5rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+        {/* Children must not shrink: on short desktop viewports the column scrolls
+            instead of squashing the consent card (which clips its own buttons). */}
+        <section aria-label="Voice" className="flex min-w-0 flex-col items-center *:shrink-0 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-6.5rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
           {current && (
             <div className="mb-3 w-full rounded-2xl border border-line bg-surface px-5 py-3 text-center lg:mb-4 lg:py-4">
               <p className="text-eyebrow text-chalk">Now explaining</p>

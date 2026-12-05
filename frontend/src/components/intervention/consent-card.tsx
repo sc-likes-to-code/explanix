@@ -2,6 +2,7 @@
 
 import { Hand, Lightbulb, Mic } from "lucide-react";
 import { motion } from "motion/react";
+import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { formatSeconds } from "@/lib/format";
@@ -43,8 +44,17 @@ export function ConsentCard({
   preview,
 }: ConsentCardProps) {
   const progress = Math.min(1, elapsedSeconds / Math.max(1, maxWaitSeconds));
+  const ref = useRef<HTMLElement>(null);
+  // A live request must be seen: bring it (and its answer buttons) into view
+  // when it appears, even if the surrounding column has scrolled.
+  useEffect(() => {
+    if (preview) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    ref.current?.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [preview]);
   return (
     <motion.section
+      ref={ref}
       role={preview ? undefined : "dialog"}
       aria-modal={false}
       aria-labelledby={preview ? undefined : "consent-title"}
