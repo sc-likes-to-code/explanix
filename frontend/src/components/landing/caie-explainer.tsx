@@ -14,7 +14,7 @@ const RULES = [
   { icon: Lightbulb, said: "“Yes” · “Help me”", outcome: "A hint — the smallest one that could work.", grant: true },
   { icon: Check, said: "“Just tell me the answer”", outcome: "Direct explanation. You asked.", grant: true },
   { icon: Hand, said: "“No” · “Wait” · “Let me try”", outcome: "Explanix goes quiet and keeps listening.", grant: false },
-  { icon: VolumeX, said: "Silence", outcome: "Keeps waiting. Silence is never consent.", grant: false },
+  { icon: VolumeX, said: "Silence", outcome: "Keeps waiting — silence never answers “yes”. If it lasts until the final timer, your timeout setting decides.", grant: false },
 ];
 
 /** Interactive illustration of the CAIE timer: T_max = T_interval × (N + 1). */
@@ -100,7 +100,7 @@ export function CaieExplainer() {
         <li className="flex items-start gap-2 px-1 pt-2 text-caption text-[#a9a294]">
           <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span>
-            At T<sub>max</sub>, your chosen timeout behaviour applies — it never means “help anyway”.
+            At T<sub>max</sub>, your timeout setting applies. By default Explanix explains the concept automatically — or choose to keep listening, or to move on and revisit it later.
           </span>
         </li>
       </ul>

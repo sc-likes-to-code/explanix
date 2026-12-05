@@ -34,7 +34,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { VoiceOrb, Waveform } from "@/components/voice/voice-orb";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useVoiceInput } from "@/hooks/use-voice-input";
-import { maxWaitSeconds } from "@/constants/learning";
+import { maxWaitSeconds, TIMEOUT_BEHAVIORS } from "@/constants/learning";
 import { formatClock, formatSeconds } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { api, errorMessage } from "@/services/api-client";
@@ -597,8 +597,9 @@ export function LiveSession() {
           <div className="rounded-3xl bg-paper-deep/70 p-5 text-caption text-ink-soft">
             <p className="text-label text-ink">How help works here</p>
             <p className="mt-1.5">
-              Explanix never jumps in. After {formatSeconds(settings.thinking_interval_seconds)} of quiet it asks first — at most {settings.permission_request_limit}× per pause (T
-              <sub>max</sub> {formatSeconds(maxWait)}). Silence counts as “not yet”. Say “help me” any time.
+              Explanix asks before it helps. After {formatSeconds(settings.thinking_interval_seconds)} of quiet it asks first — at most {settings.permission_request_limit}× per pause (T
+              <sub>max</sub> {formatSeconds(maxWait)}). Silence counts as “not yet”; at T<sub>max</sub> it will{" "}
+              {TIMEOUT_BEHAVIORS[settings.timeout_behavior].label.toLowerCase()}. Say “help me” any time.
             </p>
           </div>
           {completed && (

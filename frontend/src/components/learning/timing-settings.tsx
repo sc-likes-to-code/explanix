@@ -124,7 +124,7 @@ export function TimingSummary({ value }: { value: TimingValue }) {
     <div className="space-y-4">
       <p className="text-body text-ink-soft">
         When you pause, you get <strong className="text-ink">{formatSeconds(value.thinking_interval_seconds)}</strong> of quiet. Then Explanix asks —
-        at most <strong className="text-ink">{value.permission_request_limit}×</strong> — whether a hint would help. Stay silent or say no, and it simply keeps listening.
+        at most <strong className="text-ink">{value.permission_request_limit}×</strong> — whether a hint would help. Stay silent or say no, and it keeps listening until T<sub>max</sub>.
       </p>
       <div className="rounded-2xl bg-paper-deep/70 p-4">
         <div className="relative h-2 rounded-full bg-line">

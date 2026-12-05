@@ -2,7 +2,7 @@
 
 Explanix is a voice-first learning companion. You explain a concept out loud, in your own words. Explanix listens for what you understand, notices what is missing or mistaken, and **only helps when you say so**.
 
-The core of the product is the **Consent-Based Adaptive Intervention Engine (CAIE)**. When you pause to think, Explanix waits. After a thinking interval it *asks* whether a hint would help. It asks at most *N* times, and silence is never treated as consent.
+The core of the product is the **Consent-Based Adaptive Intervention Engine (CAIE)**. When you pause to think, Explanix waits. After a thinking interval it *asks* whether a hint would help. It asks at most *N* times, and silence is never treated as a "yes". If you stay quiet until T_max, your timeout setting decides what happens: by default Explanix explains the concept automatically (you can choose to keep listening, or to move on and revisit it, instead).
 
 ```
 T_max = T_interval × (N + 1)        e.g. 45 s × (2 + 1) = 135 s
@@ -11,7 +11,7 @@ T_max = T_interval × (N + 1)        e.g. 45 s × (2 + 1) = 135 s
 ## Product philosophy
 
 - **Retrieval before rescue.** Struggling to recall something is part of learning. The engine protects that effort instead of interrupting it.
-- **Consent, not timers.** A timer can only open the door to *asking*. Help itself needs a yes: "yes", "help me", or an explicit request for the answer.
+- **Consent, not timers.** Before T_max a timer can only open the door to *asking*; help needs a yes: "yes", "help me", or an explicit request for the answer. The one exception is the timeout setting you choose: by default, "Explain automatically" gives a full explanation at T_max, recorded in your report as automatic, never as your request.
 - **Silence means "not yet".** An unanswered request is recorded as `unanswered`. It is never treated as permission.
 - **Smallest useful help.** Help escalates step by step: Socratic question, then hint, then partial explanation, then full explanation. Anything you've learned with help, you then teach back.
 - **Honest data.** Sample dashboards are labelled as sample data. Integrations that aren't configured are reported as unconfigured, never faked.

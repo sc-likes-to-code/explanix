@@ -90,8 +90,8 @@ export function HowItWorks() {
 const PILLARS = [
   { icon: MessagesSquare, title: "Learn by teaching", body: "Explaining forces retrieval and organisation — the protégé effect, built into every session." },
   { icon: BrainCircuit, title: "Misconception intelligence", body: "Spots the classic wrong ideas (“plants eat soil”) and notices when you correct them yourself." },
-  { icon: ShieldCheck, title: "Consent-based intervention", body: "Unsolicited help is requested, never imposed. Quiet thinking is respected, not interrupted." },
-  { icon: Layers, title: "Progressive scaffolding", body: "A question, then a hint, then part of the idea — the answer only when you want it." },
+  { icon: ShieldCheck, title: "Consent-based intervention", body: "Explanix asks before it helps, and quiet thinking is respected, not interrupted. Only when your full thinking time runs out does it explain — and you can turn that off." },
+  { icon: Layers, title: "Progressive scaffolding", body: "A question, then a hint, then part of the idea — the full answer when you ask, or when your thinking time runs out." },
   { icon: LineChart, title: "Evidence-based mastery", body: "Reports separate independent recall from hint- and explanation-assisted understanding." },
 ];
 
@@ -156,7 +156,7 @@ const LADDER = [
   { level: 1, name: "Socratic question", example: "“Where do you think the carbon in sugar comes from?”" },
   { level: 2, name: "Hint", example: "“Think about the gas we breathe out.”" },
   { level: 3, name: "Partial explanation", example: "“Plants absorb CO₂ through their leaves… how does that connect?”" },
-  { level: 4, name: "Full explanation", example: "Only when you ask for the answer directly." },
+  { level: 4, name: "Full explanation", example: "When you ask for the answer — or, by default, once your thinking time runs out." },
 ];
 
 export function Methodology() {

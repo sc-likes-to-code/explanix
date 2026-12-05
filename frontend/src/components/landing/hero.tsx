@@ -39,7 +39,7 @@ export function Hero() {
             </Button>
           </motion.div>
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.7, delay: 0.35 }} className="mt-6 text-caption text-ink-faint">
-            Silence is never consent. Your thinking time is yours.
+            Explanix asks before it helps. Your thinking time is yours.
           </motion.p>
         </div>
 

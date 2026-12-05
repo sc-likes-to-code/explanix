@@ -285,7 +285,7 @@ These are names only; the templates are `backend/.env.example` and `frontend/.en
 
 ## Architectural decisions not to change casually
 
-1. **Silence is never consent.** Only `yes` (for an open request), `help_me` and `explicit_answer_request` grant help. The DB check `assistance_requires_consent` backs this up.
+1. **Silence is never consent.** Only `yes` (for an open request), `help_me` and `explicit_answer_request` grant help. The one other path is the learner's timeout setting: `auto_explain` (the default) explains at T_max, logged as `timeout_auto_explain`. The DB check `assistance_requires_consent` backs this up.
 2. **The server owns the CAIE clock and state.**
 3. **T_max = T_interval × (N + 1)**, with N between 1 and 3 and the interval between 5 and 300 s. The value is mirrored in `frontend/src/constants/learning.ts`.
 4. **The AI never decides whether to help, or how much.**
