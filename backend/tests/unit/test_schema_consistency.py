@@ -109,3 +109,16 @@ def test_enum_values_allowed_by_check_constraints(table, column, values):
 def test_consent_sources_allowed():
     # 'timer' is written for unanswered requests and is not a ConsentSource.
     assert {s.value for s in ConsentSource} | {"timer"} <= _check_values("intervention_events", "source")
+
+
+def test_timeout_auto_explain_allowed_for_assistance_rows():
+    # A later migration widens both constraints; the newest definition wins.
+    from app.schemas.enums import TIMEOUT_AUTO_EXPLAIN
+
+    sql = _sql()
+    decision = re.findall(r"add constraint intervention_events_decision_check check \((.*?)\);", sql, re.S)
+    assistance = re.findall(r"add constraint assistance_requires_consent check \((.*?)\);", sql, re.S)
+    assert decision and f"'{TIMEOUT_AUTO_EXPLAIN}'" in decision[-1]
+    assert assistance and f"'{TIMEOUT_AUTO_EXPLAIN}'" in assistance[-1]
+    # Every consent decision is still allowed by the widened constraint.
+    assert {f"'{d.value}'" for d in ConsentDecision} <= set(re.findall(r"'[^']*'", decision[-1]))

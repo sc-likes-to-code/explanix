@@ -38,6 +38,7 @@ from app.models.records import (
 from app.orchestrator.event_bus import EventBus
 from app.orchestrator.runtime import SessionRuntime
 from app.schemas.enums import (
+    TIMEOUT_AUTO_EXPLAIN,
     AssistanceLevel,
     ConsentDecision,
     ConsentSource,
@@ -605,7 +606,7 @@ class SessionOrchestrator:
                     user_id=record.user_id,
                     episode_id=command.episode_id,
                     kind="assistance",
-                    decision=command.trigger.value,
+                    decision=TIMEOUT_AUTO_EXPLAIN if command.automatic else command.trigger.value,
                     assistance_level=command.level.value,
                     message=text,
                 )

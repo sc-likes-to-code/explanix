@@ -231,6 +231,9 @@ class InterventionSummary(BaseModel):
     declined: int
     unanswered: int = 0
     direct_requests: int
+    # Explanations given because T_max passed and the learner's timeout
+    # setting is "explain automatically" (not requested by the learner).
+    auto_explanations: int = 0
     assistance_levels: dict[str, int]
 
 

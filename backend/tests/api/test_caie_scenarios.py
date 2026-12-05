@@ -168,3 +168,28 @@ def test_help_me_during_open_consent_counts_only_as_direct_request(client, clock
     assert report["interventions"]["consent_requests"] == 1
     assert report["interventions"]["granted"] == 0
     assert report["interventions"]["direct_requests"] == 1
+
+
+def test_timeout_auto_explain_is_not_counted_as_a_learner_request(client, clock):
+    """At T_max with "explain automatically", the explanation is recorded as automatic.
+
+    The learner declined and then stayed silent, so the report must not claim
+    they said yes or asked directly.
+    """
+    sid = create(
+        client,
+        learning_pace="quick",
+        thinking_interval_seconds=15,
+        permission_request_limit=2,
+        timeout_behavior="auto_explain",
+    )["id"]
+    stall(client, clock, sid)
+    client.post(f"{BASE}/{sid}/consent", json={"decision": "no", "source": "button"})
+    for _ in range(12):  # past T_max = 45 s
+        clock.advance(5)
+        client.get(f"{BASE}/{sid}")
+    assert "INTERVENTION_STARTED" in timeline(client, sid)
+    iv = client.get(f"{BASE}/{sid}/report").json()["interventions"]
+    assert iv["auto_explanations"] == 1
+    assert iv["direct_requests"] == 0
+    assert iv["granted"] == 0

@@ -47,6 +47,11 @@ class ConsentDecision(str, Enum):
 
 GRANTING_DECISIONS = frozenset({ConsentDecision.YES, ConsentDecision.HELP_ME, ConsentDecision.EXPLICIT_ANSWER_REQUEST})
 
+# Audit-log value for an explanation the learner did not ask for: their
+# "When the time is up" setting is "explain automatically" and T_max passed.
+# Deliberately not a ConsentDecision, so no client can ever submit it.
+TIMEOUT_AUTO_EXPLAIN = "timeout_auto_explain"
+
 
 class ConsentSource(str, Enum):
     BUTTON = "button"

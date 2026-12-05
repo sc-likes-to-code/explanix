@@ -14,7 +14,7 @@ from app.core.security import CurrentUser
 from app.database.repository import Repository
 from app.engines.mastery.mastery_engine import ConceptMasteryInput, MasteryEngine
 from app.models.records import MasteryRecord
-from app.schemas.enums import AssistanceLevel, ConceptOutcome, SessionStatus
+from app.schemas.enums import TIMEOUT_AUTO_EXPLAIN, AssistanceLevel, ConceptOutcome, SessionStatus
 from app.schemas.learning import (
     ConceptReport,
     InterventionSummary,
@@ -110,6 +110,7 @@ class ReportService:
                 direct_requests=sum(
                     1 for e in interventions if e.kind == "assistance" and e.decision in ("help_me", "explicit_answer_request")
                 ),
+                auto_explanations=sum(1 for e in interventions if e.kind == "assistance" and e.decision == TIMEOUT_AUTO_EXPLAIN),
                 assistance_levels=dict(level_counts),
             ),
             conceptual_correctness=round(sum(c.correctness for c in addressed) / len(addressed), 2) if addressed else 0.0,

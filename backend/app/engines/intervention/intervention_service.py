@@ -100,6 +100,9 @@ class AssistanceCommand:
     concept_id: str | None
     level: AssistanceLevel
     trigger: ConsentDecision
+    # True when help comes from the learner's timeout setting (auto-explain),
+    # not from anything the learner said or tapped.
+    automatic: bool = False
 
 
 @dataclass(slots=True)
@@ -239,7 +242,15 @@ class InterventionService:
             self.episode.resolved_at = now
         self.episode = None
 
-    def _grant(self, decision: ConsentDecision, now: datetime, fx: Effects, signal: RecallSignal | None = None) -> None:
+    def _grant(
+        self,
+        decision: ConsentDecision,
+        now: datetime,
+        fx: Effects,
+        signal: RecallSignal | None = None,
+        *,
+        automatic: bool = False,
+    ) -> None:
         episode = self.episode
         if episode is None:
             # Unprompted help request: open an episode so the assistance is recorded.
@@ -255,7 +266,11 @@ class InterventionService:
             )
         )
         fx.assistance = AssistanceCommand(
-            episode_id=episode.id, concept_id=episode.concept_id, level=decision_result.level, trigger=decision
+            episode_id=episode.id,
+            concept_id=episode.concept_id,
+            level=decision_result.level,
+            trigger=decision,
+            automatic=automatic,
         )
 
     # ---- inputs ------------------------------------------------------------------
@@ -411,7 +426,9 @@ class InterventionService:
             self._move(S.LISTENING, "timeout: concept skipped for revision", fx)
             fx.skip_concept = True
         elif behavior == TimeoutBehavior.AUTO_EXPLAIN:
-            self._grant(ConsentDecision.EXPLICIT_ANSWER_REQUEST, now, fx)
+            # The policy treats it like an answer request (full explanation), but
+            # it is recorded as automatic: the learner did not ask for it.
+            self._grant(ConsentDecision.EXPLICIT_ANSWER_REQUEST, now, fx, automatic=True)
         # CONTINUE_WAITING: remain in WAITING_AGAIN, silently, with no further requests.
         return fx
 

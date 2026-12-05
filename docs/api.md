@@ -107,7 +107,7 @@
 - Per-concept `outcome`: `independent`, `self_corrected`, `hint_assisted`, `explanation_assisted`, `needs_revision`, or `not_covered`.
 - `outcome_counts`.
 - `misconceptions[]`, each with `resolved`.
-- `interventions`: `{consent_requests, granted, declined (no/wait), unanswered, direct_requests, assistance_levels}`.
+- `interventions`: `{consent_requests, granted, declined (no/wait), unanswered, direct_requests, auto_explanations, assistance_levels}`. `auto_explanations` counts explanations given at T_max by `auto_explain`; they are not included in `granted` or `direct_requests`.
 - `conceptual_correctness` and `concept_completeness`.
 - `suggested_next`.
 

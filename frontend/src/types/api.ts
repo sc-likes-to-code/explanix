@@ -304,6 +304,8 @@ export interface LearningReport {
     declined: number;
     unanswered: number;
     direct_requests: number;
+    /** Explanations given automatically at T_max ("explain automatically"), not requested. */
+    auto_explanations?: number;
     assistance_levels: Record<string, number>;
   };
   conceptual_correctness: number;

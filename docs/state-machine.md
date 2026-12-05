@@ -4,10 +4,10 @@ The code lives in `backend/app/engines/intervention/`. Every module is pure Pyth
 
 ## Invariants
 
-1. **No assistance without consent.** The only decisions that unlock help are `yes`, `help_me` and `explicit_answer_request`. This set is `ConsentDecision.grants_assistance`.
-2. **Silence is never consent.** A request that goes unanswered until the next checkpoint is recorded as `CONSENT_DENIED` with `decision: unanswered` and `source: timer`. The database enforces this too: the `assistance_requires_consent` check constraint on `intervention_events` only allows an assistance row whose `decision` is a granting one.
+1. **No assistance without consent, except the learner's own timeout setting.** The only learner decisions that unlock help are `yes`, `help_me` and `explicit_answer_request` (`ConsentDecision.grants_assistance`). The one other path is `timeout_behavior = auto_explain` at T_max, which the learner chose in advance; it is logged as `timeout_auto_explain`, never as a consent decision.
+2. **Silence is never consent.** A request that goes unanswered until the next checkpoint is recorded as `CONSENT_DENIED` with `decision: unanswered` and `source: timer`. The database enforces this too: the `assistance_requires_consent` check constraint on `intervention_events` only allows an assistance row whose `decision` is a granting one or the `timeout_auto_explain` marker, which only the timer path writes and the consent API cannot accept.
 3. **Bounded asking.** At most `N = permission_request_limit` (1–3) requests are made in one recall episode.
-4. **Bounded waiting.** `T_max = T_interval × (N + 1)`. When it is reached, the configured `timeout_behavior` applies, and none of those behaviours gives help.
+4. **Bounded waiting.** `T_max = T_interval × (N + 1)`. When it is reached, the configured `timeout_behavior` applies: `auto_explain` (default) gives a full explanation, recorded as automatic; `continue_waiting` and `skip_concept` give no help.
 5. **The AI can't escalate.** The CAIE chooses the assistance level, and Gemini only words the scaffold. The `recommended_level` in Gemini's output is ignored. `InterventionPolicy.authorize_ai_recommendation` (a clamp) exists but nothing calls it.
 6. **A bare "yes" answers only an open request.** A duplicate or late `yes` (double click, retry, second tab) outside `REQUESTING_CONSENT` changes nothing. `help_me` and `explicit_answer_request` grant help in any active state.
 

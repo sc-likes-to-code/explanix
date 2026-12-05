@@ -36,7 +36,7 @@ Then set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env`. The b
 | `learning_sessions` | One teaching session | `status`, `state`, a settings snapshot, `paused_seconds`, a `report` jsonb |
 | `session_concepts` | Per-concept progress in a session | unique (session, concept); completeness and correctness in 0–1 |
 | `recall_episodes` | One "thinking" episode | Attempts ≤ limit; `resolution` |
-| `intervention_events` | The CAIE audit log: requests, decisions, assistance | **`assistance_requires_consent`**: an assistance row must carry a granting decision |
+| `intervention_events` | The CAIE audit log: requests, decisions, assistance | **`assistance_requires_consent`**: an assistance row must carry a granting decision, or `timeout_auto_explain` for an automatic explanation at T_max |
 | `misconceptions` | Detected misconceptions and how they were resolved | `resolved_with_assistance` |
 | `mastery_records` | Per-user, per-concept latest outcome and score | unique (user, topic, concept) |
 | `conversation_messages` | The transcript, as text only | `role` is `student`, `assistant` or `system` |

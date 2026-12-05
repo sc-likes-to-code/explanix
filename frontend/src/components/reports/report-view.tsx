@@ -49,6 +49,7 @@ function Report({ report, topic }: { report: LearningReport; topic: TopicDetail 
   const pointText = new Map(topic?.concepts.flatMap((c) => c.expected_points.map((p) => [p.id, p.text] as const)) ?? []);
   const conceptName = new Map(topic?.concepts.map((c) => [c.id, c.name] as const) ?? []);
   const iv = report.interventions;
+  const autoExplained = iv.auto_explanations ?? 0;
   const levels = Object.entries(iv.assistance_levels).filter(([, n]) => n > 0);
   const total = report.concepts.length || 1;
 
@@ -148,7 +149,12 @@ function Report({ report, topic }: { report: LearningReport; topic: TopicDetail 
                 <StatTile label="You said yes" value={String(iv.granted)} />
                 <StatTile label="You said no or wait" value={String(iv.declined)} />
                 <StatTile label="No answer — kept waiting" value={String(iv.unanswered ?? 0)} />
-                <StatTile label="You asked directly" value={String(iv.direct_requests)} className="col-span-2" />
+                <StatTile
+                  label="You asked directly"
+                  value={String(iv.direct_requests)}
+                  className={autoExplained > 0 ? undefined : "col-span-2"}
+                />
+                {autoExplained > 0 && <StatTile label="Explained when time ran out" value={String(autoExplained)} />}
               </div>
               {levels.length > 0 && (
                 <ul className="mt-4 space-y-1.5 text-body">
@@ -161,7 +167,10 @@ function Report({ report, topic }: { report: LearningReport; topic: TopicDetail 
                 </ul>
               )}
               <p className="mt-4 flex items-start gap-2 text-caption text-ink-faint">
-                <Hand className="mt-0.5 size-3.5 shrink-0" aria-hidden /> Help was only ever given after you said yes or asked for it.
+                <Hand className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                {autoExplained > 0
+                  ? `Help was given when you said yes or asked for it, and ${autoExplained === 1 ? "once" : `${autoExplained} times`} automatically when your thinking time ran out (your "When the time is up" setting).`
+                  : "Help was only ever given after you said yes or asked for it."}
               </p>
             </CardContent>
           </Card>
