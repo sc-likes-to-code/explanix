@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyEvent, applyEvents, applySnapshot, initialLiveState } from "@/stores/session-reducer";
+import { applyEvent, applyEvents, applySnapshot, initialLiveState, liveElapsedSeconds } from "@/stores/session-reducer";
 import type { LearningSession } from "@/types/api";
 import type { EventPayloads, SessionEvent, SessionEventType } from "@/types/events";
 
@@ -117,5 +117,27 @@ describe("session reducer", () => {
   it("does not invent a consent card outside REQUESTING_CONSENT", () => {
     const snapshot = { state: "WAITING_AGAIN", messages: [], recall: { episode_id: "ep", pending_consent: null } } as unknown as LearningSession;
     expect(applySnapshot(initialLiveState(), snapshot, 5).consent).toBeNull();
+  });
+});
+
+describe("live session clock", () => {
+  const snap = (elapsed: number, state = "LISTENING") =>
+    ({ state, elapsed_seconds: elapsed, messages: [], recall: null }) as unknown as LearningSession;
+
+  it("counts from the latest snapshot, not from page load", () => {
+    // Loaded at t=0 with 0 s elapsed; a refreshed snapshot at t=60 s reports 60 s.
+    let s = applySnapshot(initialLiveState(), snap(0), 0);
+    s = applySnapshot(s, snap(60), 60_000);
+    // At t=90 s the clock reads 90 s, not 60 + 90 = 150 s.
+    expect(liveElapsedSeconds(s, 90_000)).toBe(90);
+  });
+
+  it("freezes at the server value while paused and continues from it on resume", () => {
+    let s = applySnapshot(initialLiveState(), snap(0), 0);
+    s = applySnapshot(s, snap(120, "PAUSED"), 120_000);
+    expect(liveElapsedSeconds(s, 300_000)).toBe(120);
+    // Resumed at t=300 s: paused time is not counted.
+    s = applySnapshot(s, snap(120), 300_000);
+    expect(liveElapsedSeconds(s, 310_000)).toBe(130);
   });
 });

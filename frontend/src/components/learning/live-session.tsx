@@ -42,6 +42,7 @@ import { LearningSocket, type SocketStatus } from "@/services/learning-socket";
 import { ManagedAudioPlayback } from "@/services/voice/audio-playback-manager";
 import { BrowserTTS } from "@/services/voice/browser-tts";
 import { ElevenLabsTTS } from "@/services/voice/elevenlabs-tts";
+import { liveElapsedSeconds } from "@/stores/session-reducer";
 import { useSessionStore } from "@/stores/session-store";
 import type { ConsentSubmission, PresentationState, UserPreferences, VoiceCapabilitiesResponse } from "@/types/api";
 
@@ -306,11 +307,7 @@ export function LiveSession() {
   const syncedAt = store.recallSyncedAt;
   const presentation: PresentationState | null = state ? (aiSpeaking ? "AI_SPEAKING" : state) : null;
 
-  const sessionElapsed = useMemo(() => {
-    if (!session) return 0;
-    if (state === "PAUSED" || state === "COMPLETED" || !loadedAt) return session.elapsed_seconds;
-    return session.elapsed_seconds + Math.max(0, (now - loadedAt) / 1000);
-  }, [session, state, now, loadedAt]);
+  const sessionElapsed = liveElapsedSeconds(store, now);
 
   // Thinking time does not run while the learner or Explanix is speaking; the
   // server holds it, so the display must not interpolate through a hold either.

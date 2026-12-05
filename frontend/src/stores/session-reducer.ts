@@ -38,6 +38,8 @@ export interface LiveSessionState {
   lastError: string | null;
   /** Client receipt time of the last recall snapshot, used for local countdowns. */
   recallSyncedAt: number | null;
+  /** Client receipt time of the last session snapshot; the live clock counts from here. */
+  sessionSyncedAt: number | null;
 }
 
 export const initialLiveState = (): LiveSessionState => ({
@@ -50,6 +52,7 @@ export const initialLiveState = (): LiveSessionState => ({
   seenEventIds: new Set(),
   lastError: null,
   recallSyncedAt: null,
+  sessionSyncedAt: null,
 });
 
 /** Rebuild the open permission request from a snapshot (after a refresh or reconnect). */
@@ -79,7 +82,22 @@ export function applySnapshot(state: LiveSessionState, session: LearningSession,
     // open request, so refreshing mid-request still shows the Yes / No card.
     consent: session.state === "REQUESTING_CONSENT" ? (state.consent ?? consentFromSnapshot(session, now)) : null,
     recallSyncedAt: session.recall ? now : null,
+    sessionSyncedAt: now,
   };
+}
+
+/**
+ * Session time to display. The server's elapsed_seconds is exact as of the
+ * snapshot it came with, so count forward from when that snapshot arrived.
+ * Snapshots refresh during a session; counting from page load instead would
+ * add the same time twice.
+ */
+export function liveElapsedSeconds(state: LiveSessionState, now: number): number {
+  const { session, sessionSyncedAt } = state;
+  if (!session) return 0;
+  const frozen = state.state === "PAUSED" || state.state === "COMPLETED";
+  if (frozen || sessionSyncedAt === null) return session.elapsed_seconds;
+  return session.elapsed_seconds + Math.max(0, (now - sessionSyncedAt) / 1000);
 }
 
 function upsertMessage(messages: ConversationMessage[], message: ConversationMessage) {
