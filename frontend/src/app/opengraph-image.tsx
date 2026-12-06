@@ -7,11 +7,11 @@ export const alt = "Explanix — Learn by teaching. A voice-first learning compa
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-/** Social preview card, rendered once at build time from the brand palette. */
-export default async function OpengraphImage() {
-  const logo = await readFile(join(process.cwd(), "public/logo.png"));
-  const logoSrc = `data:image/png;base64,${logo.toString("base64")}`;
+// Read at module level (as in the Next docs) so the image can be prerendered.
+const logoSrc = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/logo.png"))).toString("base64")}`;
 
+/** Social preview card in the brand palette. */
+export default async function OpengraphImage() {
   return new ImageResponse(
     (
       <div
