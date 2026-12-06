@@ -78,6 +78,14 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def concept_done_message(done: list[str], next_name: str | None) -> str:
+    """Short, fixed acknowledgement when concepts are completed (no AI call)."""
+    covered = done[0] if len(done) == 1 else ", ".join(done[:-1]) + f" and {done[-1]}"
+    if next_name:
+        return f"Got it — that covers {covered}. Next, explain {next_name}."
+    return f"Got it — that covers {covered}. That's every idea in this topic; end the session when you're ready for your report."
+
+
 class SessionOrchestrator:
     def __init__(
         self,
@@ -484,6 +492,7 @@ class SessionOrchestrator:
         teach_back_result = await self._evaluate_teach_back(runtime, teach_back_text) if teach_back_text else None
         definitions = {m.id: m for m in runtime.topic.misconceptions}
         present = {m.misconception_id for m in evaluation.misconceptions}
+        complete_before = {cid for cid, s in runtime.concepts.items() if s.complete}
 
         for found in evaluation.misconceptions:
             definition = definitions[found.misconception_id]
@@ -549,6 +558,14 @@ class SessionOrchestrator:
                 fx.events.append(
                     make_event(runtime.record.id, SessionEventType.CONCEPT_ADVANCED, {"previous": previous, "current": current})
                 )
+                done = [
+                    c.name
+                    for c in runtime.topic.concepts
+                    if runtime.concepts[c.id].complete and (c.id == previous or c.id not in complete_before)
+                ]
+                if done:
+                    next_name = next((c.name for c in runtime.topic.concepts if c.id == current), None)
+                    await self._assistant_message(runtime, concept_done_message(done, next_name), "feedback", fx)
         eval_payload = evaluation.model_dump(mode="json")
         if teach_back_result is not None:
             eval_payload["teach_back"] = teach_back_result

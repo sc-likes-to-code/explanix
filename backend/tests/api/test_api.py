@@ -262,3 +262,27 @@ def test_rate_limit(client, container):
     sid = create(client)["id"]
     codes = [client.post(f"/api/v1/learning/sessions/{sid}/speech", json={"text": "water"}).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_completing_a_concept_is_acknowledged(client):
+    """Moving on is announced: the learner hears which idea was covered and what is next."""
+    sid = create(client, "physics-newtons-laws")["id"]
+    client.post(
+        f"/api/v1/learning/sessions/{sid}/speech",
+        json={
+            "text": "An object stays at rest or keeps moving at a constant velocity unless a net force acts on it. That's inertia."
+        },
+    )
+    session = client.get(f"/api/v1/learning/sessions/{sid}").json()
+    assert session["current_concept_id"] == "newton-second"
+    feedback = [m["text"] for m in session["messages"] if m["kind"] == "feedback"]
+    assert len(feedback) == 1
+    names = {c["concept_id"]: c["name"] for c in session["concepts"]}
+    assert names["newton-first"] in feedback[0] and names["newton-second"] in feedback[0]
+
+
+def test_concept_done_message_wording():
+    from app.orchestrator.session_orchestrator import concept_done_message
+
+    assert concept_done_message(["A"], "B") == "Got it — that covers A. Next, explain B."
+    assert concept_done_message(["A", "B", "C"], None).startswith("Got it — that covers A, B and C. That's every idea")
