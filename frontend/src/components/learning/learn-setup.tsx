@@ -76,6 +76,24 @@ function SetupForm({
 
   const topic = topics.find((t) => t.id === topicId);
 
+  // Arrow keys move the choice, like the pace selector (radio-group pattern).
+  function onTopicKeyDown(e: React.KeyboardEvent) {
+    const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
+    if (!keys.includes(e.key) || topics.length === 0) return;
+    e.preventDefault();
+    const index = topics.findIndex((t) => t.id === topicId);
+    let nextIndex: number;
+    if (e.key === "Home") nextIndex = 0;
+    else if (e.key === "End") nextIndex = topics.length - 1;
+    else {
+      const delta = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
+      nextIndex = (index + delta + topics.length) % topics.length;
+    }
+    const next = topics[nextIndex];
+    setTopicId(next.id);
+    document.getElementById(`topic-${next.id}`)?.focus();
+  }
+
   return (
     <div className="grid gap-8 xl:grid-cols-[1fr_360px]">
       <div className="space-y-10">
@@ -83,9 +101,16 @@ function SetupForm({
           <h2 id="topic-heading" className="mb-4 text-h3">
             1 · Subject and topic
           </h2>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {topics.map((t) => (
-              <TopicCard key={t.id} topic={t} selected={t.id === topicId} onSelect={() => setTopicId(t.id)} />
+          <div role="radiogroup" aria-labelledby="topic-heading" onKeyDown={onTopicKeyDown} className="grid gap-4 sm:grid-cols-3">
+            {topics.map((t, i) => (
+              <TopicCard
+                key={t.id}
+                id={`topic-${t.id}`}
+                topic={t}
+                selected={t.id === topicId}
+                tabIndex={t.id === topicId || (!topicId && i === 0) ? 0 : -1}
+                onSelect={() => setTopicId(t.id)}
+              />
             ))}
           </div>
         </section>

@@ -43,7 +43,26 @@ export function MasteryRing({ value, size = 56, stroke = 6, className }: { value
   );
 }
 
-export function TopicCard({ topic, selected, onSelect, href }: { topic: TopicSummary; selected?: boolean; onSelect?: () => void; href?: string }) {
+/**
+ * A topic as a link (`href`) or as one option of a single-choice picker
+ * (`onSelect`). As an option it is a `role="radio"`; the parent supplies the
+ * `radiogroup`, arrow-key handling and the roving `tabIndex`.
+ */
+export function TopicCard({
+  topic,
+  selected,
+  onSelect,
+  href,
+  id,
+  tabIndex,
+}: {
+  topic: TopicSummary;
+  selected?: boolean;
+  onSelect?: () => void;
+  href?: string;
+  id?: string;
+  tabIndex?: number;
+}) {
   const accent = subjectAccent(topic.accent);
   const Icon = SUBJECT_ICON[topic.subject] ?? BookOpen;
   const body = (
@@ -71,7 +90,15 @@ export function TopicCard({ topic, selected, onSelect, href }: { topic: TopicSum
   );
   if (href) return <Link href={href} className={cls}>{body}</Link>;
   return (
-    <button type="button" onClick={onSelect} aria-pressed={selected} className={cn(cls, "w-full")}>
+    <button
+      type="button"
+      id={id}
+      role="radio"
+      aria-checked={!!selected}
+      tabIndex={tabIndex}
+      onClick={onSelect}
+      className={cn(cls, "w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chalk")}
+    >
       {body}
     </button>
   );
