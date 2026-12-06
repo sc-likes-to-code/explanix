@@ -2,7 +2,7 @@
 
 import { ArrowRight, Mic } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { TopicCard } from "@/components/dashboard/dashboard-parts";
@@ -61,6 +61,17 @@ function SetupForm({
     timeout_behavior: prefs.timeout_behavior,
   });
   const [starting, setStarting] = useState(false);
+  // The summary card's Begin button sits below every option on small screens;
+  // until it scrolls into view, a sticky bar offers the same action.
+  const beginRef = useRef<HTMLButtonElement>(null);
+  const [beginVisible, setBeginVisible] = useState(true);
+  useEffect(() => {
+    const el = beginRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setBeginVisible(entry.isIntersecting), { rootMargin: "0px 0px -80px 0px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   async function start() {
     if (!topicId) return;
@@ -95,7 +106,7 @@ function SetupForm({
   }
 
   return (
-    <div className="grid gap-8 xl:grid-cols-[1fr_360px]">
+    <div className="grid gap-8 pb-24 xl:grid-cols-[1fr_360px] xl:pb-0">
       <div className="space-y-10">
         <section aria-labelledby="topic-heading">
           <h2 id="topic-heading" className="mb-4 text-h3">
@@ -131,12 +142,21 @@ function SetupForm({
           {topic && <p className="mt-1 text-body text-ink-soft">{topic.subject} · {topic.concept_count} concepts · ~{topic.estimated_minutes} min</p>}
           <div className="my-6 h-px bg-line" />
           <TimingSummary value={timing} />
-          <Button size="xl" className="mt-8 w-full" onClick={start} loading={starting} disabled={!topicId}>
+          <Button ref={beginRef} size="xl" className="mt-8 w-full" onClick={start} loading={starting} disabled={!topicId}>
             <Mic /> Begin explaining <ArrowRight />
           </Button>
           <p className="mt-3 text-center text-caption text-ink-faint">You&apos;ll be asked for microphone access. Audio is never stored.</p>
         </Card>
       </aside>
+
+      {!beginVisible && topic && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 lg:bottom-6 lg:pl-[248px] xl:hidden">
+          <Button size="lg" className="pointer-events-auto w-full max-w-md shadow-lg" onClick={start} loading={starting}>
+            <Mic />
+            <span className="truncate">Begin explaining · {topic.name}</span>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
