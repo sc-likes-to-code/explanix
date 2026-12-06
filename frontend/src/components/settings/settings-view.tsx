@@ -167,7 +167,7 @@ function PreferencesForm({ initial }: { initial: UserPreferences }) {
           <ToggleRow
             id="spoken-consent"
             label="Answer permission requests by voice"
-            description="Say “yes”, “no” or “wait” instead of tapping. Silence is always treated as no."
+            description="Say “yes”, “no” or “wait” instead of tapping. Silence is never taken as a yes."
             checked={prefs.voice.spoken_consent_enabled}
             onChange={(v) => setVoice({ spoken_consent_enabled: v })}
           />

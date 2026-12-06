@@ -95,8 +95,11 @@ export function Transcript({
                 className={cn(m.role === "student" ? "pl-0" : "border-l-2 border-sky/50 pl-4")}
               >
                 {m.role !== "student" && (
-                  <p className="mb-1 text-eyebrow text-sky">
-                    Explanix{KIND_LABEL[m.kind ?? ""] ? ` · ${KIND_LABEL[m.kind ?? ""]}` : ""}
+                  // Each part stays on one line; on a narrow column the kind drops
+                  // below "Explanix" as a whole instead of breaking mid-label.
+                  <p className="mb-1 flex flex-wrap gap-x-1.5 text-eyebrow text-sky">
+                    <span className="whitespace-nowrap">Explanix</span>
+                    {KIND_LABEL[m.kind ?? ""] && <span className="whitespace-nowrap">· {KIND_LABEL[m.kind ?? ""]}</span>}
                   </p>
                 )}
                 {m.role === "student" && m.kind === "consent_reply" && <p className="mb-1 text-eyebrow text-ink-faint">Your answer</p>}
