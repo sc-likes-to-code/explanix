@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PACE_PRESETS, intervalForPace, maxWaitSeconds } from "@/constants/learning";
+import { PACE_PRESETS, intervalForPace, maxWaitSeconds, stateMeta } from "@/constants/learning";
 
 describe("CAIE timing", () => {
   it("computes T_max = T_interval × (N + 1)", () => {
@@ -20,5 +20,14 @@ describe("CAIE timing", () => {
   it("keeps the custom interval only for the custom pace", () => {
     expect(intervalForPace("custom", 73)).toBe(73);
     expect(intervalForPace("balanced", 73)).toBe(45);
+  });
+});
+
+describe("stateMeta", () => {
+  it("does not claim to be listening while the microphone is off", () => {
+    expect(stateMeta("LISTENING", true).label).toBe("Mic off");
+    expect(stateMeta("LISTENING", false).label).toBe("Listening");
+    // Other states are about the conversation, not the mic, and stay as they are.
+    expect(stateMeta("THINKING", true).label).toBe("Thinking time");
   });
 });

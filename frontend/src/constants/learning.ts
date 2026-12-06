@@ -49,6 +49,18 @@ export const STATE_META: Record<PresentationState, { label: string; hint: string
   COMPLETED: { label: "Session complete", hint: "Your report is ready.", tone: "ink" },
 };
 
+/** Shown instead of "Listening" while the microphone is off: nothing is being heard. */
+export const MIC_OFF_META: { label: string; hint: string; tone: StateTone } = {
+  label: "Mic off",
+  hint: "Tap “Start speaking” to talk, or type instead.",
+  tone: "slate",
+};
+
+/** Presentation for a state, accounting for the microphone being off. */
+export function stateMeta(state: PresentationState, micOff = false) {
+  return micOff && state === "LISTENING" ? MIC_OFF_META : STATE_META[state];
+}
+
 export const TONE_CLASSES: Record<StateTone, { text: string; bg: string; soft: string; ring: string; dot: string }> = {
   chalk: { text: "text-chalk", bg: "bg-chalk", soft: "bg-chalk-soft", ring: "ring-chalk/30", dot: "bg-chalk" },
   marker: { text: "text-[#8a5a00]", bg: "bg-marker", soft: "bg-marker-soft", ring: "ring-marker/40", dot: "bg-marker" },

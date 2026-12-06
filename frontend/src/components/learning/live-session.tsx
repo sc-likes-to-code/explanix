@@ -439,7 +439,7 @@ export function LiveSession() {
               <p className="mt-1 font-display text-[1.3rem] leading-tight lg:text-[1.45rem]">{current.name}</p>
             </div>
           )}
-          <StatePill state={presentation} className="mb-2" />
+          <StatePill state={presentation} micOff={!voice.active} className="mb-2" />
           <VoiceOrb
             state={presentation}
             bars={voice.bars}
@@ -449,7 +449,7 @@ export function LiveSession() {
             onToggle={() => (voice.active ? void voice.stop() : void voice.start())}
             size={wide ? 250 : 184}
           />
-          <StateHeadline state={presentation} />
+          <StateHeadline state={presentation} micOff={!voice.active} />
 
           {/* Mobile: what Explanix last said, right under the controls, so the
               learner never has to scroll to the conversation to follow along. */}

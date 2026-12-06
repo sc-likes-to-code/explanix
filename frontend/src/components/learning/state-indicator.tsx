@@ -2,14 +2,15 @@
 
 import { AnimatePresence, motion } from "motion/react";
 
-import { STATE_META, TONE_CLASSES } from "@/constants/learning";
+import { stateMeta, TONE_CLASSES } from "@/constants/learning";
 import { cn } from "@/lib/utils";
 import type { PresentationState } from "@/types/api";
 
-export function StatePill({ state, className }: { state: PresentationState; className?: string }) {
-  const meta = STATE_META[state];
+export function StatePill({ state, micOff, className }: { state: PresentationState; micOff?: boolean; className?: string }) {
+  const meta = stateMeta(state, micOff);
   const tone = TONE_CLASSES[meta.tone];
-  const live = state !== "PAUSED" && state !== "COMPLETED";
+  // No "live" pulse when nothing is being listened to.
+  const live = state !== "PAUSED" && state !== "COMPLETED" && !(micOff && state === "LISTENING");
   return (
     <span className={cn("inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-label", tone.soft, tone.text, className)}>
       <span className="relative flex size-2">
@@ -22,13 +23,13 @@ export function StatePill({ state, className }: { state: PresentationState; clas
 }
 
 /** Big state headline under the orb: label + calm guidance line. */
-export function StateHeadline({ state }: { state: PresentationState }) {
-  const meta = STATE_META[state];
+export function StateHeadline({ state, micOff }: { state: PresentationState; micOff?: boolean }) {
+  const meta = stateMeta(state, micOff);
   return (
     <div className="min-h-[4.5rem] text-center" aria-live="polite">
       <AnimatePresence mode="wait">
         <motion.div
-          key={state}
+          key={`${state}-${meta.label}`}
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
