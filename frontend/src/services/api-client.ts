@@ -169,6 +169,11 @@ export const api = {
   },
 };
 
+/** True when the API said the thing asked for doesn't exist (or isn't the caller's). */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof Error) return error.message;

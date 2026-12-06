@@ -47,7 +47,7 @@ import { useVoiceInput } from "@/hooks/use-voice-input";
 import { maxWaitSeconds, TIMEOUT_BEHAVIORS } from "@/constants/learning";
 import { formatClock, formatSeconds } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { api, errorMessage } from "@/services/api-client";
+import { api, errorMessage, isNotFound } from "@/services/api-client";
 import { LearningSocket, type SocketStatus } from "@/services/learning-socket";
 import { ManagedAudioPlayback } from "@/services/voice/audio-playback-manager";
 import { BrowserTTS } from "@/services/voice/browser-tts";
@@ -346,11 +346,17 @@ export function LiveSession() {
   if (loadError) {
     return (
       <div className="mx-auto max-w-lg px-6 py-24">
-        <ErrorState title="Couldn't open this session" message={errorMessage(loadError)}
-          onRetry={() => {
-            setLoadError(null);
-            setAttempt((a) => a + 1);
-          }}
+        <ErrorState
+          title={isNotFound(loadError) ? "Session not found" : "Couldn't open this session"}
+          message={isNotFound(loadError) ? "This session doesn't exist or isn't yours. Start a new one from your dashboard." : errorMessage(loadError)}
+          onRetry={
+            isNotFound(loadError)
+              ? undefined
+              : () => {
+                  setLoadError(null);
+                  setAttempt((a) => a + 1);
+                }
+          }
         />
         <div className="mt-6 text-center">
           <Button variant="ghost" asChild>

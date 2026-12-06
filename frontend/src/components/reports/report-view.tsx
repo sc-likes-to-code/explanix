@@ -14,7 +14,7 @@ import { ASSISTANCE_LEVEL_LABEL, OUTCOME_META } from "@/constants/learning";
 import { useApi } from "@/hooks/use-api";
 import { formatMinutes, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { api, errorMessage } from "@/services/api-client";
+import { api, errorMessage, isNotFound } from "@/services/api-client";
 import type { ConceptOutcome, LearningReport, TopicDetail } from "@/types/api";
 
 const OUTCOME_ORDER: ConceptOutcome[] = ["independent", "self_corrected", "hint_assisted", "explanation_assisted", "needs_revision", "not_covered"];
@@ -39,7 +39,23 @@ export function ReportView() {
           <Skeleton className="h-72" />
         </div>
       )}
-      {error && <ErrorState title="Couldn't load this report" message={errorMessage(error)} onRetry={reload} />}
+      {error && (
+        <div className="space-y-6">
+          <ErrorState
+            title={isNotFound(error) ? "Report not found" : "Couldn't load this report"}
+            message={isNotFound(error) ? "This report doesn't exist or isn't yours. Your sessions are listed under Reports." : errorMessage(error)}
+            onRetry={isNotFound(error) ? undefined : reload}
+          />
+          <div className="flex gap-3">
+            <Button variant="outline" asChild>
+              <Link href="/dashboard">Back to dashboard</Link>
+            </Button>
+            <Button variant="ghost" asChild>
+              <Link href="/reports">All reports</Link>
+            </Button>
+          </div>
+        </div>
+      )}
       {data && <Report report={data.report} topic={data.topic} />}
     </PageContainer>
   );
