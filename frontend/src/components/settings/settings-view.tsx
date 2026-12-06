@@ -9,12 +9,14 @@ import { PageContainer, PageHeader } from "@/components/layout/app-shell";
 import { TimingSettings, TimingSummary, type TimingValue } from "@/components/learning/timing-settings";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ErrorState, Skeleton } from "@/components/ui/feedback";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { useApi } from "@/hooks/use-api";
+import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { preferencesEqual } from "@/lib/preferences";
 import { ApiError, api, errorMessage } from "@/services/api-client";
 import { BrowserTTS } from "@/services/voice/browser-tts";
@@ -69,6 +71,18 @@ function PreferencesForm({ initial }: { initial: UserPreferences }) {
   // message) until a retry succeeds, the change is discarded, or the learner
   // edits the values back to what is saved.
   const showBar = dirty;
+  const guard = useLeaveGuard(dirty);
+
+  // While the floating save bar is up, keep keyboard-focused controls from
+  // scrolling in underneath it.
+  useEffect(() => {
+    if (!showBar) return;
+    const root = document.documentElement;
+    root.style.scrollPaddingBottom = "10rem";
+    return () => {
+      root.style.scrollPaddingBottom = "";
+    };
+  }, [showBar]);
   const timing: TimingValue = {
     learning_pace: prefs.learning_pace,
     thinking_interval_seconds: prefs.thinking_interval_seconds,
@@ -262,6 +276,23 @@ function PreferencesForm({ initial }: { initial: UserPreferences }) {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <Dialog open={guard.pendingHref !== null} onOpenChange={(open) => !open && guard.stay()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Leave without saving?</DialogTitle>
+            <DialogDescription>Your changes to these preferences haven&apos;t been saved. If you leave now, they&apos;ll be lost.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={guard.leave}>
+              Leave without saving
+            </Button>
+            <Button type="button" onClick={guard.stay}>
+              Stay on this page
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </form>
   );
 }
