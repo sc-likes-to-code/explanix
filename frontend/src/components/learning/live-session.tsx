@@ -391,11 +391,11 @@ export function LiveSession() {
           </span>
           {!completed &&
             (paused ? (
-              <Button size="sm" onClick={resume} loading={busy}>
+              <Button size="sm" onClick={resume} loading={busy} aria-label="Resume session">
                 <Play /> Resume
               </Button>
             ) : (
-              <Button size="sm" variant="secondary" onClick={pause} disabled={busy}>
+              <Button size="sm" variant="secondary" onClick={pause} disabled={busy} aria-label="Pause session">
                 <Pause /> <span className="hidden sm:inline">Pause</span>
               </Button>
             ))}
