@@ -267,3 +267,28 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Landing-hero entrance. Plain CSS, so it runs from the first paint without
+ * waiting for hydration. `.hero-rise` only moves (the H1 and lead stay visible
+ * the whole time, which keeps them eligible as the LCP element); `.hero-in`
+ * also fades, for secondary pieces. Set --delay / --rise inline per element.
+ * Reduced motion collapses both to their end state (see the rule above).
+ */
+@keyframes hero-rise {
+  from {
+    transform: translateY(var(--rise, 14px));
+  }
+}
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 14px));
+  }
+}
+.hero-rise {
+  animation: hero-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0s) both;
+}
+.hero-in {
+  animation: hero-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0s) both;
+}

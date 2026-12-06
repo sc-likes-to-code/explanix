@@ -38,6 +38,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${fraunces.variable} ${instrument.variable} ${jetbrains.variable} h-full`}>
       <body className="min-h-full">
+        {/* Scroll reveals start hidden and need JS to appear; without it, show them. */}
+        <noscript>
+          <style>{"[data-reveal]{opacity:1!important;transform:none!important}"}</style>
+        </noscript>
         <Providers>{children}</Providers>
       </body>
     </html>
