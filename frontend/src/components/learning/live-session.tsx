@@ -91,6 +91,9 @@ export function LiveSession() {
   const socket = useRef<LearningSocket | null>(null);
   const playback = useRef<ManagedAudioPlayback | null>(null);
   const aiSpeakingRef = useRef(false);
+  // Set when a snapshot has just been loaded, so the re-sync effect below
+  // doesn't fetch that same snapshot again on its first run.
+  const justLoadedRef = useRef(false);
 
   // Explanix's voice output holds the learner's thinking time on the server.
   // Only real changes are reported, so overlapping onstart/onend/cancel
@@ -125,6 +128,7 @@ export function LiveSession() {
         setSnapshot(snapshot);
         setPrefs(preferences);
         setTtsOn(preferences.voice.tts_enabled);
+        justLoadedRef.current = true;
         setLoadedAt(Date.now());
       })
       .catch((err: unknown) => !cancelled && setLoadError(err));
@@ -162,11 +166,14 @@ export function LiveSession() {
         .then((snap) => !cancelled && setSnapshot(snap))
         .catch(() => undefined);
     // A short delay lets a just-sent hold message reach the server first.
-    const first = setTimeout(sync, 250);
+    // Right after the initial load the snapshot is already current, so skip it.
+    const skipFirst = justLoadedRef.current;
+    justLoadedRef.current = false;
+    const first = skipFirst ? null : setTimeout(sync, 250);
     const t = inRecall ? setInterval(sync, 4000) : null;
     return () => {
       cancelled = true;
-      clearTimeout(first);
+      if (first) clearTimeout(first);
       if (t) clearInterval(t);
     };
   }, [id, loadedAt, state, inRecall, heldInRecall, setSnapshot]);
