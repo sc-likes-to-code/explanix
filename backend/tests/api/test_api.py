@@ -286,3 +286,22 @@ def test_concept_done_message_wording():
 
     assert concept_done_message(["A"], "B") == "Got it — that covers A. Next, explain B."
     assert concept_done_message(["A", "B", "C"], None).startswith("Got it — that covers A, B and C. That's every idea")
+
+
+def test_one_answer_can_complete_several_concepts(client):
+    """An explanation that covers later ideas too completes all of them at once."""
+    sid = create(client, "cs-binary-search")["id"]
+    text = (
+        "Binary search needs the list to be sorted so we can discard half. Look at the middle element, "
+        "compare it with the target and go to the left half or right half, repeat on the remaining half, "
+        "and stop when it is found or the range is empty. It is O(log n) because it halves each step, "
+        "compared to linear search which is O(n)."
+    )
+    client.post(f"/api/v1/learning/sessions/{sid}/speech", json={"text": text})
+    session = client.get(f"/api/v1/learning/sessions/{sid}").json()
+    assert all(c["completeness"] >= 0.7 for c in session["concepts"]), session["concepts"]
+    assert session["current_concept_id"] is None
+    feedback = [m["text"] for m in session["messages"] if m["kind"] == "feedback"]
+    assert len(feedback) == 1 and "every idea" in feedback[0]
+    for c in session["concepts"]:
+        assert c["name"] in feedback[0]

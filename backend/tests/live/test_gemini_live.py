@@ -32,3 +32,18 @@ async def test_gemini_explanation_analysis_live():
     result = await AIEvaluator(ReasoningService(provider)).evaluate(topic, ctx, "photo-overview")
     assert result.source == "gemini"
     assert any(c.concept_id == "photo-overview" for c in result.concepts)
+
+
+async def test_gemini_scores_concepts_beyond_the_focus_live():
+    """One answer that covers later concepts must be credited for them too."""
+    provider = GeminiProvider(os.environ["GEMINI_API_KEY"], os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
+    topic = TopicService.from_directory().get("cs-binary-search")
+    ctx = ConversationContext()
+    ctx.add(
+        MessageRole.STUDENT,
+        "The list must be sorted so we can discard half. We look at the middle element, compare it with the target, "
+        "go left or right, and repeat until found or the range is empty. That makes it O(log n), unlike linear search.",
+    )
+    result = await AIEvaluator(ReasoningService(provider)).evaluate(topic, ctx, "bs-precondition")
+    scored = {c.concept_id for c in result.concepts if c.covered_point_ids}
+    assert {"bs-precondition", "bs-halving", "bs-complexity"} <= scored

@@ -194,7 +194,46 @@ class EvaluationEngine:
     ) -> ExplanationEvaluation:
         if self.primary is not None:
             try:
-                return await self.primary.evaluate(topic, context, focus_concept_id)
+                result = await self.primary.evaluate(topic, context, focus_concept_id)
             except AIProviderError as exc:
                 logger.info("evaluation_fallback", extra={"reason": str(exc)})
+            else:
+                grounded = await self.fallback.evaluate(topic, context, focus_concept_id)
+                return merge_beyond_focus(topic, result, grounded, focus_concept_id)
         return await self.fallback.evaluate(topic, context, focus_concept_id)
+
+
+def merge_beyond_focus(
+    topic: TopicDetail,
+    primary: ExplanationEvaluation,
+    grounded: ExplanationEvaluation,
+    focus_concept_id: str | None,
+) -> ExplanationEvaluation:
+    """Add keyword-grounded coverage for concepts other than the focus one.
+
+    One answer can cover several concepts, but the model tends to score only the
+    concept in focus. The focus concept keeps the model's judgement; for every
+    other concept, points the knowledge base's keywords confirm are added, so
+    later ideas the learner already explained are credited reliably.
+    """
+    by_id = {c.concept_id: c for c in primary.concepts}
+    expected = {c.id: [p.id for p in c.expected_points] for c in topic.concepts}
+    for extra in grounded.concepts:
+        if extra.concept_id == focus_concept_id or not extra.covered_point_ids:
+            continue
+        current = by_id.get(extra.concept_id)
+        if current is None:
+            by_id[extra.concept_id] = extra
+            continue
+        covered = list(dict.fromkeys([*current.covered_point_ids, *extra.covered_point_ids]))
+        points = expected[extra.concept_id]
+        by_id[extra.concept_id] = current.model_copy(
+            update={
+                "covered_point_ids": covered,
+                "missing_point_ids": [p for p in points if p not in covered],
+                "completeness": round(len(covered) / len(points), 2),
+            }
+        )
+    concepts = [by_id[c.id] for c in topic.concepts if c.id in by_id]
+    missing = [c.id for c in topic.concepts if c.id not in by_id]
+    return primary.model_copy(update={"concepts": concepts, "missing_concepts": missing})

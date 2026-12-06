@@ -192,3 +192,40 @@ def test_context_window_is_bounded():
     for i in range(10):
         c.add(MessageRole.STUDENT, f"m{i}")
     assert len(c) == 3 and "m9" in c.render() and "m0" not in c.render()
+
+
+async def test_ai_evaluation_credits_concepts_beyond_the_focus(topics):
+    """If the model scores only the focus concept, later concepts the learner
+    already explained are still credited from the knowledge base's keywords."""
+    from app.schemas.learning import ConceptEvaluation, ExplanationEvaluation
+
+    topic = topics.get("cs-binary-search")
+
+    class FocusOnly:
+        async def evaluate(self, topic, context, focus_concept_id):
+            return ExplanationEvaluation(
+                source="gemini",
+                overall_status="incomplete",
+                concepts=[
+                    ConceptEvaluation(
+                        concept_id="bs-precondition",
+                        covered_point_ids=["b-sorted", "b-why-sorted"],
+                        correctness=1.0,
+                        completeness=1.0,
+                    )
+                ],
+                confidence=0.8,
+            )
+
+    ctx = ConversationContext()
+    ctx.add(
+        MessageRole.STUDENT,
+        "It must be sorted so we can discard half. Look at the middle element, compare it with the target, "
+        "repeat on the remaining half and stop when found or the range is empty.",
+    )
+    result = await EvaluationEngine(FocusOnly()).evaluate(topic, ctx, "bs-precondition")
+    by_id = {c.concept_id: c for c in result.concepts}
+    assert result.source == "gemini"
+    assert by_id["bs-precondition"].completeness == 1.0  # the model's judgement is kept for the focus
+    assert by_id["bs-halving"].completeness == 1.0  # credited although the model skipped it
+    assert "bs-halving" not in result.missing_concepts

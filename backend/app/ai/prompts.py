@@ -60,11 +60,12 @@ class PromptTemplate:
 
 EXPLANATION_ANALYSIS = PromptTemplate(
     "explanation_analysis",
-    "v2",
+    "v3",
     Template(
         """TASK: Analyse the learner's explanation of the topic (language: $language).
-1. For each concept addressed, list covered and missing expected point ids, and score correctness,
-   clarity_score, relationship_score, and terminology_score (0..1).
+1. For EVERY concept in the reference knowledge that the transcript addresses (not only the current
+   focus concept; one statement can cover several concepts), list covered and missing expected point
+   ids, and score correctness, clarity_score, relationship_score, and terminology_score (0..1).
 2. Accept informal-but-correct explanations (e.g., describing inertia without naming "inertia").
 3. Do NOT treat an unfinished or incomplete explanation as a misconception.
 4. Identify misconceptions ONLY from the provided misconception list, and ONLY those still held in
@@ -75,7 +76,7 @@ EXPLANATION_ANALYSIS = PromptTemplate(
 REFERENCE KNOWLEDGE:
 $reference
 
-CURRENT FOCUS CONCEPT: $focus
+CURRENT FOCUS CONCEPT (where the learner is expected to be; still score every concept addressed): $focus
 PREVIOUSLY DELIVERED HINTS (do not repeat): $previous_hints
 
 LEARNER TRANSCRIPT (most recent last):
