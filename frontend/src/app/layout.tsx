@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Fraunces, Instrument_Sans, JetBrains_Mono } from "next/font/google";
 
 import { Providers } from "@/components/layout/providers";
+import { env } from "@/lib/env";
 
 import "./globals.css";
 
@@ -24,10 +25,27 @@ const jetbrains = JetBrains_Mono({
   display: "swap",
 });
 
+const DESCRIPTION =
+  "A voice-first learning companion. Explain concepts in your own words; Explanix listens, finds the gaps, and only helps when you ask.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(env.siteUrl),
   title: { default: "Explanix — Learn by Teaching", template: "%s · Explanix" },
-  description:
-    "A voice-first learning companion. Explain concepts in your own words; Explanix listens, finds the gaps, and only helps when you ask.",
+  description: DESCRIPTION,
+  applicationName: "Explanix",
+  openGraph: {
+    type: "website",
+    siteName: "Explanix",
+    title: "Explanix — Learn by Teaching",
+    description: DESCRIPTION,
+    url: "/",
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Explanix — Learn by Teaching",
+    description: DESCRIPTION,
+  },
 };
 
 export const viewport: Viewport = {

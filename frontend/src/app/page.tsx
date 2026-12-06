@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { Hero } from "@/components/landing/hero";
 import {
   CaieSection,
@@ -10,6 +12,10 @@ import {
   Methodology,
 } from "@/components/landing/sections";
 import { SiteNav } from "@/components/landing/site-nav";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default function LandingPage() {
   return (

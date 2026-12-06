@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
@@ -11,6 +12,11 @@ import { LoadingState } from "@/components/ui/feedback";
 // This only opts out of instant-navigation validation; prerendering and streaming
 // are unaffected. Revisit if auth moves to server-readable cookies.
 export const instant = false;
+
+// Signed-in pages are personal; keep them out of search results.
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 // The shell reads the pathname and auth state, which only exist at request
 // time, so it streams in behind a Suspense boundary.
