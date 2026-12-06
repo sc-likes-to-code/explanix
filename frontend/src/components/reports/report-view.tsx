@@ -62,7 +62,8 @@ function Report({ report, topic }: { report: LearningReport; topic: TopicDetail 
         </p>
         <h1 className="mt-2 text-h1">{report.topic_name}</h1>
         <p className="mt-2 text-body-lg text-ink-soft">
-          {formatMinutes(report.speaking_seconds)} speaking in a {formatMinutes(report.duration_seconds)} session · {report.outcome_counts.independent ?? 0} of {report.concepts.length} concepts explained without help
+          {report.speaking_seconds > 0 ? `${formatMinutes(report.speaking_seconds)} spoken aloud` : "No spoken time (typed only)"} in a{" "}
+          {formatMinutes(report.duration_seconds)} session · {report.outcome_counts.independent ?? 0} of {report.concepts.length} concepts explained without help
         </p>
       </Reveal>
 

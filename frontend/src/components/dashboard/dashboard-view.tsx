@@ -76,7 +76,7 @@ export function DashboardView() {
 
           <section aria-label="Learning statistics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatTile label="Sessions completed" value={String(data.stats.sessions_completed)} hint={`${data.stats.streak_days}-day streak`} />
-            <StatTile label="Minutes explaining" value={formatMinuteValue(data.stats.minutes_explaining)} hint="Time you spent speaking" />
+            <StatTile label="Minutes speaking" value={formatMinuteValue(data.stats.minutes_explaining)} hint="Spoken explanations only; typed ones aren't timed" />
             <StatTile label="Concepts explained" value={String(data.stats.concepts_explained)} />
             <StatTile label="Independent recall" value={percent(data.stats.independent_recall_rate)} hint="Concepts explained with no help" />
           </section>

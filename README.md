@@ -140,7 +140,7 @@ The live Gemini test only runs when `GEMINI_API_KEY` is set (`pytest -m live`). 
 
 The details are in [docs/IMPLEMENTATION_AUDIT.md](docs/IMPLEMENTATION_AUDIT.md), and the consent-engine audit is in [docs/CAIE_VERIFICATION.md](docs/CAIE_VERIFICATION.md).
 
-"Minutes explaining" on the dashboard is the learner's actual speaking time (`speaking_seconds`). Time spent listening to Explanix, thinking, or with the tab idle is not counted. Thinking time is also paused while Explanix or the learner is speaking.
+"Minutes speaking" on the dashboard is the learner's actual speaking time (`speaking_seconds`). Time spent listening to Explanix, thinking, or with the tab idle is not counted. Thinking time is also paused while Explanix or the learner is speaking.
 
 ## Development roadmap
 
