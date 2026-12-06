@@ -62,7 +62,16 @@ export interface EventPayloads {
   ASSISTANT_MESSAGE: {
     message_id: string;
     text: string;
-    kind: "consent_request" | "scaffold" | "teach_back_prompt" | "feedback" | "system";
+    kind:
+      | "consent_request"
+      | "scaffold"
+      | "scaffold_socratic"
+      | "scaffold_hint"
+      | "scaffold_partial"
+      | "scaffold_full"
+      | "teach_back_prompt"
+      | "feedback"
+      | "system";
     speak: boolean;
   };
   CONCEPT_ADVANCED: { previous: string | null; current: string | null; skipped?: boolean };

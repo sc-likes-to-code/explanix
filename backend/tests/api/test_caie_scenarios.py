@@ -193,3 +193,15 @@ def test_timeout_auto_explain_is_not_counted_as_a_learner_request(client, clock)
     assert iv["auto_explanations"] == 1
     assert iv["direct_requests"] == 0
     assert iv["granted"] == 0
+
+
+def test_scaffold_message_names_the_level_given(client, clock):
+    """The transcript label must match the assistance level recorded for the turn."""
+    sid = create(client, learning_pace="quick", thinking_interval_seconds=15, permission_request_limit=2)["id"]
+    stall(client, clock, sid)
+    client.post(f"{BASE}/{sid}/consent", json={"decision": "yes", "source": "button"})
+    report = client.get(f"{BASE}/{sid}/report").json()
+    (level,) = [int(k) for k, n in report["interventions"]["assistance_levels"].items() if n]
+    kinds = {1: "scaffold_socratic", 2: "scaffold_hint", 3: "scaffold_partial", 4: "scaffold_full"}
+    messages = client.get(f"{BASE}/{sid}").json()["messages"]
+    assert [m["kind"] for m in messages if m["kind"] and m["kind"].startswith("scaffold")] == [kinds[level]]

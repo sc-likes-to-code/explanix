@@ -4,12 +4,18 @@ import { ArrowDown } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
+import { ASSISTANCE_LEVEL_LABEL } from "@/constants/learning";
 import { cn } from "@/lib/utils";
 import type { ConversationMessage } from "@/types/api";
 
 const KIND_LABEL: Record<string, string> = {
   consent_request: "Asked permission",
-  scaffold: "Hint",
+  // Same names as the concept panel and report, so one turn has one label.
+  scaffold_socratic: ASSISTANCE_LEVEL_LABEL[1],
+  scaffold_hint: ASSISTANCE_LEVEL_LABEL[2],
+  scaffold_partial: ASSISTANCE_LEVEL_LABEL[3],
+  scaffold_full: ASSISTANCE_LEVEL_LABEL[4],
+  scaffold: "Help", // older messages, recorded before the level was
   feedback: "",
   system: "",
   consent_reply: "Your answer",

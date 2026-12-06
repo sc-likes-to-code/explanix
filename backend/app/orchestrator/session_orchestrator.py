@@ -38,6 +38,7 @@ from app.models.records import (
 from app.orchestrator.event_bus import EventBus
 from app.orchestrator.runtime import SessionRuntime
 from app.schemas.enums import (
+    SCAFFOLD_MESSAGE_KIND,
     TIMEOUT_AUTO_EXPLAIN,
     AssistanceLevel,
     ConsentDecision,
@@ -611,7 +612,7 @@ class SessionOrchestrator:
                     message=text,
                 )
             )
-            await self._assistant_message(runtime, text, "scaffold", fx)
+            await self._assistant_message(runtime, text, SCAFFOLD_MESSAGE_KIND[command.level], fx)
             fx.extend(runtime.intervention.assistance_delivered(command.level, text, self.clock()))
 
         if fx.skip_concept:

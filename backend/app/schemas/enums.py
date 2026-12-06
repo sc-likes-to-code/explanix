@@ -68,6 +68,16 @@ class AssistanceLevel(int, Enum):
     FULL_EXPLANATION = 4
 
 
+# Message kind for a scaffold at each level, so the transcript can name the
+# help actually given (the same label the concept panel and report use).
+SCAFFOLD_MESSAGE_KIND: dict[AssistanceLevel, str] = {
+    AssistanceLevel.SOCRATIC_QUESTION: "scaffold_socratic",
+    AssistanceLevel.HINT: "scaffold_hint",
+    AssistanceLevel.PARTIAL_EXPLANATION: "scaffold_partial",
+    AssistanceLevel.FULL_EXPLANATION: "scaffold_full",
+}
+
+
 class RecallSignalKind(str, Enum):
     SILENCE = "silence"
     HESITATION = "hesitation"

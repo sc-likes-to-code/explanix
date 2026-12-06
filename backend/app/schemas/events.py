@@ -113,7 +113,17 @@ class RecallTimeoutPayload(BaseModel):
 class AssistantMessagePayload(BaseModel):
     message_id: str
     text: str
-    kind: Literal["consent_request", "scaffold", "teach_back_prompt", "feedback", "system"]
+    kind: Literal[
+        "consent_request",
+        "scaffold",  # older messages, before the level was recorded
+        "scaffold_socratic",
+        "scaffold_hint",
+        "scaffold_partial",
+        "scaffold_full",
+        "teach_back_prompt",
+        "feedback",
+        "system",
+    ]
     speak: bool = True
 
 
