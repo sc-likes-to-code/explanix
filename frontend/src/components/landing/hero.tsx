@@ -27,7 +27,8 @@ export function Hero() {
           </h1>
           <p style={d(0.12)} className="hero-rise mt-6 max-w-xl text-body-lg text-ink-soft">
             Explain a concept out loud, in your own words. Explanix listens for what you understand, notices what&apos;s
-            missing or mistaken — and only steps in when you say so.
+            missing or mistaken — asks before stepping in while you think, and follows your timeout setting when time
+            runs out.
           </p>
           <div style={d(0.2)} className="hero-in mt-9 flex flex-wrap items-center gap-3">
             <Button size="xl" asChild>
